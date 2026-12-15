@@ -80,3 +80,9 @@ python -m venv .pack
 发新版时先更新根目录的 `version.txt`，再运行以上两个打包脚本。在公开的 `itchenyyy/SpruceLauncher-Releases` 创建与版本一致的正式 Release，例如 `v0.4.1`。上传 `dist` 中的新版安装程序、`SpruceLauncher.exe`、`update.json` 和 `SHA256SUMS.txt`，保留原文件名。待附件上传完成后发布为最新版，启动器会读取 `update.json` 中的版本和 SHA-256。
 
 `launcher.py` 处理原生窗口和游戏启动，`installer.py` 处理资源校验、下载和 Java 检测，`loaders.py` 处理 Forge 与 NeoForge，`content.py` 处理在线模组和整合包，`accounts.py` 处理账号，`web/` 包含界面与原创美术资源。依赖许可见 `dist/THIRD_PARTY_NOTICES.txt`。
+
+## 开源许可
+
+云杉启动器的原创代码、文档和项目资源采用 [MIT 许可证](LICENSE)。使用、修改或分发时须保留版权和许可声明。
+
+第三方组件适用其各自的许可证。Python 与随程序打包的依赖见 [第三方许可声明](dist/THIRD_PARTY_NOTICES.txt)。安装程序的简体中文翻译沿用 [上游 MIT 许可证](setup/ChineseSimplified.LICENSE.txt)。安装包所用的 WebView2 引导程序由微软提供，遵循 [微软的 WebView2 分发条款](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)。
