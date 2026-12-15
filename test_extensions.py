@@ -48,6 +48,33 @@ class ExtensionTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 content.pack_entry(name)
 
+    def test_drop_preview_requires_confirmation(self):
+        pack = self.home / "测试 包.MRPACK"
+        with zipfile.ZipFile(pack, "w") as z:
+            z.writestr("modrinth.index.json", json.dumps(dict(
+                game="minecraft", formatVersion=1, name="测试包", files=[],
+                dependencies={"minecraft": "1.21.1", "neoforge": "21.1.268"})))
+            z.writestr("overrides/config/demo.txt", "demo")
+        self.app._install = Mock(return_value="n")
+        preview = self.app.call("packPreview", pack)["value"]
+        self.assertEqual(preview["loader"], "21.1.268")
+        self.assertFalse(preview["local"])
+        self.app._install.assert_not_called()
+        result = self.app.call("importPack")["value"]
+        self.app._install.assert_called_once_with(unittest.mock.ANY, "1.21.1", "neoforge", "21.1.268")
+        folder = self.app._dir(result["cfg"]["selected"])
+        self.assertEqual((folder / "config/demo.txt").read_text(), "demo")
+
+    def test_failed_drop_clears_previous_plan(self):
+        self.app._scan()
+        with zipfile.ZipFile(self.pack, "w") as z:
+            z.writestr("config/settings.txt", "test")
+        self.assertTrue(self.app.call("packPreview", self.pack)["value"]["local"])
+        self.pack.write_bytes(b"bad archive")
+        self.assertIn("损坏", self.app.call("packPreview", self.pack)["error"])
+        self.assertIn("error", self.app.call("importPack"))
+        self.assertIn("error", self.app.call("packPreview", self.home))
+
     def test_zip_import_isolated(self):
         with zipfile.ZipFile(self.pack, "w") as z:
             z.writestr("base/config/settings.txt", "test")
@@ -99,6 +126,21 @@ class ExtensionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             content.add_mods(self.job, directory, {"test.jar":{"sha1":hashlib.sha1(b"new").hexdigest()}})
         self.assertEqual(f.read_bytes(), b"keep")
+
+    def test_pack_forgecdn_fallback(self):
+        urls = ["https://mediafilez.forgecdn.net/files/1/2/test.jar",
+                "https://edge.forgecdn.net/files/1/2/test.jar"]
+        sha = hashlib.sha1(b"test").hexdigest()
+        spec = content.file_spec(dict(downloads=urls, hashes=dict(sha1=sha)), pack=True)
+        self.job.fetch = Mock(side_effect=[RuntimeError("unavailable"), b"test"])
+        self.job.download("test.jar", spec)
+        self.assertEqual([c.args for c in self.job.fetch.call_args_list], [(url, sha) for url in urls])
+        self.assertEqual((self.job.root / "test.jar").read_bytes(), b"test")
+        for url in ["http://edge.forgecdn.net/x", "https://edge.forgecdn.net.example.org/x"]:
+            with self.assertRaises(ValueError):
+                content.file_spec(dict(downloads=[url], hashes=dict(sha1=sha)), pack=True)
+        with self.assertRaises(ValueError):
+            content.file_spec(dict(downloads=urls), pack=True)
 
     def test_untrusted_source(self):
         with self.assertRaises(ValueError):

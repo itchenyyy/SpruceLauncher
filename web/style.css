@@ -169,6 +169,24 @@ main { grid-area: 2 / 2; min-width: 0; min-height: 0; display: flex; padding: 24
 }
 #home { overflow: auto; }
 #page { animation: appear .18s ease-out; }
+.pack-drop {
+  flex: none;
+  border: 1px dashed #ffffff40;
+  background: var(--fill);
+  color: var(--soft);
+  min-height: 46px;
+  gap: 10px;
+}
+.pack-drop:hover, .dragging-pack .pack-drop {
+  color: var(--accent-label);
+  background: var(--tint);
+  border-color: var(--mint);
+}
+#page.dragging-pack {
+  outline: 2px dashed var(--mint);
+  outline-offset: 6px;
+  border-radius: var(--radius);
+}
 @keyframes appear { from { opacity: .55; transform: translateY(4px); } }
 
 .hero, .themePreview {

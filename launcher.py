@@ -1,5 +1,7 @@
 """Windows desktop entry point for Spruce Launcher."""
 import os
+import json
+import zipfile
 import sys
 import base64
 import content
@@ -154,13 +156,27 @@ class Launcher:
         selected = self.cfg["selected"]
         info = self.local.get(selected)
         if op == "packPreview":
-            picked = window.create_file_dialog(webview.FileDialog.OPEN,
-                                               file_types=("Modpack (*.mrpack;*.zip)",))
-            if not picked:
-                return None
-            plan = content.inspect_pack(Path(picked[0]), info)
+            self.pending_pack = None
+            # Only native drops supply a Path. Never accept a path string from JS.
+            if isinstance(data, Path):
+                path = data
+            else:
+                picked = window.create_file_dialog(webview.FileDialog.OPEN,
+                                                   file_types=("Modpack (*.mrpack;*.zip)",))
+                if not picked:
+                    return None
+                path = Path(picked[0])
+            if path.suffix.lower() not in (".mrpack", ".zip") or not path.is_file():
+                raise ValueError("请选择一个 .mrpack 或 .zip 整合包文件")
+            try:
+                plan = content.inspect_pack(path, info)
+            except zipfile.BadZipFile:
+                raise ValueError("整合包损坏或下载不完整，请重新下载") from None
+            except (KeyError, TypeError, AttributeError, json.JSONDecodeError):
+                raise ValueError("整合包清单格式不正确，请检查文件") from None
             self.pending_pack = (self._root, plan)
             return dict(name=plan["name"], base=plan["base"], kind=plan["kind"],
+                        local=bool(plan["target"]),
                         loader=plan["loader"], count=len(plan["files"])+len(plan["copies"]))
         if op == "modPreview":
             job.report("正在检查模组依赖")
@@ -440,6 +456,21 @@ class Launcher:
             return {"error": str(e) or type(e).__name__}
 
 
+def bind_pack_drop(window, app):
+    def on_drop(event):
+        files = event.get("dataTransfer", {}).get("files", [])
+        if not window.evaluate_js("beginPackDrop()"):
+            return
+        path = files[0].get("pywebviewFullPath") if len(files) == 1 else None
+        if path:
+            result = app.call("packPreview", Path(path))
+        else:
+            result = {"error": "无法读取文件路径，请点击「导入整合包」选择文件"}
+        window.run_js(f"finishPackDrop({json.dumps(result)})")
+
+    window.dom.get_element("main").on("drop", on_drop)
+
+
 class Bridge:
     # Only expose the dispatcher to the embedded browser.
     def __init__(self, app):
@@ -452,8 +483,10 @@ class Bridge:
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == launcher_update.APPLY_FLAG:
         sys.exit(launcher_update.apply_job(Path(sys.argv[2])))
-    api = Bridge(Launcher())
+    app = Launcher()
+    api = Bridge(app)
     window = webview.create_window("云杉启动器", str(WEB / "index.html"), js_api=api,
                                    width=1120, height=700, min_size=(870, 560), frameless=True,
                                    easy_drag=False, background_color="#10161d")
+    window.events.loaded += lambda: bind_pack_drop(window, app)
     webview.start(gui="edgechromium", icon=str(WEB / "spruce.ico"))

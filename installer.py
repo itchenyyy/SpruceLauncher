@@ -135,7 +135,16 @@ class Installer:
             with dest.open("rb") as f:
                 if hashlib.file_digest(f, "sha1").hexdigest() == sha:
                     return
-        atomic(dest, self.fetch(spec["url"], sha))
+        urls = [spec["url"], *spec.get("mirrors", [])]
+        for index, url in enumerate(urls):
+            try:
+                data = self.fetch(url, sha)
+            except RuntimeError:
+                if index == len(urls) - 1:
+                    raise
+            else:
+                atomic(dest, data)
+                return
 
     def batch(self, title, files):
         self.report(title, 0, len(files))

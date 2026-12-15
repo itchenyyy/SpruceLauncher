@@ -39,6 +39,7 @@ function drawHome(){
 }
 function library(){
  page.innerHTML=toolbar('版本库',packButton()+openBtn('root','打开游戏根目录')+btn('refresh','刷新','refresh','soft')+btn('down','安装版本','plus','primary'))+
+ `<button type="button" class="pack-drop" data-act="packPreview">${icon('folder')}<span>拖入整合包或点击选择</span><small>.mrpack · .zip</small></button>`+
  `<div class="list">${state.local.map(v=>{
  const active=v===selected()
  return `<div class="row ${active?'current':''}">${cube}${stack(v.title||v.id,(v.title?'整合包 · '+v.base+' · ':'')+v.kind+(v.loader?' '+v.loader:'')+'  ·  Java '+v.java)}
@@ -109,6 +110,7 @@ function settings(){
  </form>`
 }
 async function show(name=tab){
+ page.classList.remove('dragging-pack')
  applyTheme()
  tab=name
  if(tab!=='mods'){++viewToken;panel='market'}

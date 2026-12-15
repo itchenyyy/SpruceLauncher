@@ -24,6 +24,49 @@ function modInstallPreview(result,key){
   ${!blocked&&downloads?btn('addMods','下载并安装 '+downloads+' 个模组','down','primary'):''}</div>`)
 }
 
+function packPreview(result){
+ const detail=result.local?'使用当前选中的游戏版本和加载器。':'将按清单下载所需游戏、加载器和模组。'
+ modal('导入整合包',`<div class="row packInfo">${cube}${stack(result.name,'Minecraft '+result.base+' · '+humanKind(result.kind)+' '+(result.loader||''))}</div>
+  <p class="dialogText">${detail}将创建独立实例，共 ${result.count} 个文件。模组与脚本可运行代码，请仅导入可信的整合包。</p>
+  <div class="actions">${btn('dismiss','取消','','soft')}${btn('importPack',result.local?'确认导入':'下载并导入','library','primary')}</div>`)
+}
+function beginPackDrop(){
+ if(tab!=='library'||dialog.open||busy||playing)return false
+ busy=true
+ document.body.classList.add('busy')
+ $('.pack-drop span').textContent='正在识别整合包…'
+ return true
+}
+function finishPackDrop(result){
+ busy=false
+ document.body.classList.remove('busy')
+ if(tab!=='library')return
+ $('.pack-drop span').textContent='拖入整合包或点击选择'
+ if(result.error)notify(result.error,true)
+ else packPreview(result.value)
+}
+// WebView2 delivers the native path through pywebview's drop listener on main.
+document.addEventListener('dragover',e=>{
+ if(!e.dataTransfer.types.includes('Files'))return
+ e.preventDefault()
+ const active=tab==='library'&&!!e.target.closest('main')&&!dialog.open&&!busy&&!playing
+ page.classList.toggle('dragging-pack',active)
+ e.dataTransfer.dropEffect=active?'copy':'none'
+})
+document.addEventListener('dragleave',e=>{
+ if(!e.relatedTarget)page.classList.remove('dragging-pack')
+})
+document.addEventListener('drop',e=>{
+ page.classList.remove('dragging-pack')
+ e.preventDefault()
+ const files=e.dataTransfer.files
+ if(tab==='library'&&e.target.closest('main')&&!dialog.open&&!busy&&!playing){
+  if(files.length===1&&/\.(mrpack|zip)$/i.test(files[0].name))return
+  notify('请一次拖入一个 .mrpack 或 .zip 整合包文件',true)
+ }
+ e.stopPropagation()
+},true)
+
 async function previewContent(op,key){
  busy=true;document.body.classList.add('busy')
  try{
@@ -33,9 +76,7 @@ async function previewContent(op,key){
   if(op==='modPreview'){
    modInstallPreview(result,key)
   }else{
-   modal('导入整合包',`<div class="row packInfo">${cube}${stack(result.name,'Minecraft '+result.base+' · '+humanKind(result.kind)+' '+(result.loader||''))}</div>
-    <p class="dialogText">将创建独立实例，共 ${result.count} 个文件。按需下载游戏、加载器和依赖。模组与脚本可运行代码，请仅导入可信的整合包。</p>
-    <div class="actions">${btn('dismiss','取消','','soft')}${btn('importPack','确认导入','library','primary')}</div>`)
+   packPreview(result)
   }
  }finally{progress(null);busy=false;document.body.classList.remove('busy')}
 }

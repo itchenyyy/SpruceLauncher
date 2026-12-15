@@ -35,13 +35,25 @@ def safe_path(value):
     return "/".join(parts)
 
 
-def file_spec(file):
-    url = next((u for u in file["downloads"]
-                if urlsplit(u).scheme == "https" and urlsplit(u).netloc == "cdn.modrinth.com"), None)
+def file_spec(file, *, pack=False):
+    hosts = ["cdn.modrinth.com"]
+    if pack:
+        hosts.extend(["mediafilez.forgecdn.net", "edge.forgecdn.net"])
+    mirrors = {}
+    for url in file["downloads"]:
+        parsed = urlsplit(url)
+        if parsed.scheme == "https" and parsed.netloc in hosts:
+            mirrors.setdefault(parsed.netloc, url)
+    urls = [mirrors[host] for host in hosts if host in mirrors]
     sha = file.get("hashes", {}).get("sha1", "")
-    if not url or not re.fullmatch("[0-9a-fA-F]{40}", sha):
-        raise ValueError("只支持带 SHA-1 校验的 Modrinth CDN 文件 · " + file.get("path", ""))
-    return dict(url=url, sha1=sha.lower())
+    if not urls:
+        raise ValueError("不支持此文件的下载来源 · " + file.get("path", ""))
+    if not re.fullmatch("[0-9a-fA-F]{40}", sha):
+        raise ValueError("缺少有效的 SHA-1 校验值 · " + file.get("path", ""))
+    spec = dict(url=urls[0], sha1=sha.lower())
+    if len(urls) > 1:
+        spec["mirrors"] = urls[1:]
+    return spec
 
 
 def mod_plan(job, info, project, version=None):
@@ -234,7 +246,7 @@ def inspect_pack(path, current):
                 rel = pack_entry(f["path"])
                 if not rel:
                     raise ValueError("不支持的下载位置 " + f["path"])
-                files[rel] = file_spec(f)
+                files[rel] = file_spec(f, pack=True)
             name = idx["name"]
             prefixes = ["overrides/", "client-overrides/"]
             target = None
