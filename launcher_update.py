@@ -86,9 +86,10 @@ def check_latest(installed):
         raise ValueError("GitHub 更新清单格式无效") from None
 
 
-def github_file(url):
+def github_file(url, headers=None, accepted=(200,), get=None):
+    get = get or requests.get
     for _ in range(5):
-        response = requests.get(url, stream=True, timeout=(7, 20), allow_redirects=False)
+        response = get(url, headers=headers, stream=True, timeout=(7, 20), allow_redirects=False)
         if response.is_redirect:
             url = response.headers["Location"]
             response.close()
@@ -99,7 +100,7 @@ def github_file(url):
             ):
                 continue
             raise ValueError("GitHub 下载跳转地址无效")
-        if response.status_code == 200:
+        if response.status_code in accepted:
             return response
         response.close()
         raise ValueError(f"GitHub 下载失败（HTTP {response.status_code}）")
@@ -109,21 +110,48 @@ def github_file(url):
 def download(update, dest, report, stop):
     checksum = hashlib.sha256()
     total = 0
-    try:
-        with github_file(update["url"]) as response, dest.open("xb") as stream:
-            for chunk in response.iter_content(chunk_size=256 * 1024):
-                if stop.is_set():
+    size = update["size"]
+    download_url = update["url"]
+    retries = 0
+    with requests.Session() as http, dest.open("xb") as stream:
+        while total < size:
+            if stop.is_set():
+                raise Cancelled()
+            end = min(total + 2 * 1024 * 1024, size) - 1
+            headers = {"Range": f"bytes={total}-{end}", "Accept-Encoding": "identity"}
+            try:
+                with github_file(download_url, headers, (200, 206), http.get) as response:
+                    if response.status_code == 206:
+                        expected = f"bytes {total}-{end}/{size}"
+                        if response.headers.get("Content-Range") != expected:
+                            raise ValueError("GitHub 返回的文件分段与请求不符")
+                    elif total:
+                        raise ValueError("GitHub 未返回剩余文件分段")
+                    else:
+                        end = size - 1
+                    if response.url:
+                        download_url = str(response.url)
+                    for chunk in response.iter_content(chunk_size=256 * 1024):
+                        if stop.is_set():
+                            raise Cancelled()
+                        total += len(chunk)
+                        if total > end + 1:
+                            raise ValueError("更新文件大小不匹配")
+                        checksum.update(chunk)
+                        stream.write(chunk)
+                        report("正在下载启动器更新", total // 1024, (size + 1023) // 1024)
+                    if total != end + 1:
+                        raise requests.ConnectionError("Incomplete release asset")
+                retries = 0
+            except requests.RequestException:
+                retries += 1
+                if retries == 4:
+                    raise ValueError("GitHub 下载中断，请检查网络后重试") from None
+                download_url = update["url"]
+                if stop.wait(retries):
                     raise Cancelled()
-                total += len(chunk)
-                if total > update["size"]:
-                    raise ValueError("更新文件大小不匹配")
-                checksum.update(chunk)
-                stream.write(chunk)
-                report("正在下载启动器更新", total // 1024, (update["size"] + 1023) // 1024)
-        if total != update["size"] or checksum.hexdigest() != update["sha"]:
-            raise ValueError("更新文件 SHA-256 校验失败，请重新下载")
-    except requests.RequestException:
-        raise ValueError("GitHub 下载中断，请检查网络后重试") from None
+    if checksum.hexdigest() != update["sha"]:
+        raise ValueError("更新文件 SHA-256 校验失败，请重新下载")
 
 
 def prepare(update, target, home, report, stop):

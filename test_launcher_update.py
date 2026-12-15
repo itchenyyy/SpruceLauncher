@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import MagicMock, Mock, patch
+import requests
 
 import launcher_update as update
 from installer import Cancelled
@@ -38,10 +39,10 @@ class LauncherUpdateTests(unittest.TestCase):
         info = update.release_update(dict(tag_name="v0.10.0", assets=[self.asset(update.EXE)]),
                                      False, "0.9.9")
         response = MagicMock(status_code=200, is_redirect=False)
-        response.iter_content.return_value = iter([b"bad"])
+        response.iter_content.return_value = iter([b"corrupt"])
         stop = threading.Event()
-        with tempfile.TemporaryDirectory() as root, patch("launcher_update.requests.get") as get:
-            get.return_value = response
+        with tempfile.TemporaryDirectory() as root, patch("launcher_update.requests.Session") as session:
+            session.return_value.__enter__.return_value.get.return_value = response
             response.__enter__.return_value = response
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 update.download(info, Path(root) / "bad.exe", Mock(), stop)
@@ -49,6 +50,27 @@ class LauncherUpdateTests(unittest.TestCase):
             response.iter_content.return_value = iter([b"fixture"])
             with self.assertRaises(Cancelled):
                 update.download(info, Path(root) / "cancel.exe", Mock(), stop)
+
+    def test_range_download_resumes_after_interruption(self):
+        info = update.release_update(dict(tag_name="v0.10.0", assets=[self.asset(update.EXE)]),
+                                     False, "0.9.9")
+        def interrupted():
+            yield b"fix"
+            raise requests.ConnectionError()
+        first = MagicMock(status_code=206, headers={"Content-Range": "bytes 0-6/7"})
+        second = MagicMock(status_code=206, headers={"Content-Range": "bytes 3-6/7"})
+        first.iter_content.return_value = interrupted()
+        second.iter_content.return_value = iter([b"ture"])
+        for response in (first, second):
+            response.__enter__.return_value = response
+        stop = Mock()
+        stop.wait.return_value = stop.is_set.return_value = False
+        with tempfile.TemporaryDirectory() as root, patch("launcher_update.github_file",
+                                                          side_effect=[first, second]) as get:
+            path = Path(root) / "payload.exe"
+            update.download(info, path, Mock(), stop)
+            self.assertEqual(path.read_bytes(), b"fixture")
+            self.assertEqual(get.call_args.args[1]["Range"], "bytes=3-6")
 
     def test_portable_replaces_original_filename(self):
         with tempfile.TemporaryDirectory() as root:
