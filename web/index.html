@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://*.forgecdn.net; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'; connect-src 'self'">
+<title>云杉启动器</title>
+<link rel="stylesheet" href="style.css">
+<script src="art.js" defer></script>
+<script src="extras.js" defer></script>
+<script src="market.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="pywebview-drag-region drag"></div>
+  <div class="brand"><span id="pine"></span>云杉启动器</div>
+  <nav></nav>
+  <div id="win"></div>
+</header>
+<main>
+  <section id="home">
+    <div id="title" aria-label="Minecraft Java Edition"></div>
+    <div class="dock">
+      <button id="profile" data-act="profile"></button>
+      <div class="divider"></div>
+      <button id="version" data-act="library"></button>
+      <div id="shortcuts"></div>
+      <button class="primary" id="play"></button>
+    </div>
+    <footer><span id="env"></span><span>Spruce Launcher &nbsp; v0.3.0</span></footer>
+  </section>
+  <section id="page" hidden></section>
+</main>
+<div id="progress" hidden></div>
+<div id="toast" hidden></div>
+<dialog></dialog>
+</body>
+</html>

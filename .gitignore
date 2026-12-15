@@ -1,0 +1,17 @@
+.pack/
+.venv/
+build/
+__pycache__/
+*.spec
+*.pyc
+dist/*.exe
+dist/README.md
+dist/SHA256SUMS.txt
+.env
+.env.*
+*.log
+curseforge.bin
+settings.json
+cf-files.json
+.minecraft/
+game/
