@@ -63,6 +63,8 @@ class MarketTests(unittest.TestCase):
             files=self.cf.plan(self.job,self.info,123,"456")
             self.assertEqual(list(files),["demo.jar","dep.jar"])
             self.assertEqual(files["dep.jar"]["cf"],89)
+            self.assertEqual(files["demo.jar"]["title"],"Sodium")
+            self.assertEqual(files["dep.jar"]["version_label"],"demo")
 
     def test_cf_permission(self):
         with patch.object(self.cf,"project",return_value=dict(self.mod,allowModDistribution=False)):
@@ -91,6 +93,32 @@ class MarketTests(unittest.TestCase):
         self.job.load=Mock(return_value=dict(project_id="other"))
         with self.assertRaises(ValueError):
             content.mod_plan(self.job,self.info,"sodium","ABC123")
+
+    def test_dependency_preview_matches_install_status(self):
+        folder = self.home / "mods"
+        folder.mkdir()
+        (folder / "fabric-api.jar").write_bytes(b"present")
+        (folder / "library.jar.disabled").write_bytes(b"disabled")
+        digest = hashlib.sha1(b"present").hexdigest()
+        files = {
+            "main.jar": dict(project_id="MAIN", version_label="1.2", sha1=digest),
+            "fabric-api.jar": dict(project_id="API", version_label="2.0", sha1=digest),
+            "library.jar": dict(project_id="LIB", version_label="3.0", sha1=digest),
+        }
+        self.job.load = Mock(return_value=[
+            dict(id="MAIN", title="Main Mod"), dict(id="API", title="Fabric API"),
+            dict(id="LIB", title="Support Library"),
+        ])
+        preview = content.mod_preview(self.job, folder, files)
+        self.assertEqual((preview["main"]["title"],preview["main"]["status"]),
+                         ("Main Mod","download"))
+        self.assertEqual([(mod["title"],mod["version"],mod["status"]) for mod in preview["dependencies"]],
+                         [("Fabric API","2.0","installed"),("Support Library","3.0","disabled")])
+        (folder / "fabric-api.jar").write_bytes(b"other version")
+        self.assertEqual(content.mod_preview(self.job, folder, files)["dependencies"][0]["status"],
+                         "conflict")
+        with self.assertRaisesRegex(ValueError, "同名文件"):
+            content.add_mods(self.job, folder, files)
 
     def test_changed_jar(self):
         folder=self.home/"mods"

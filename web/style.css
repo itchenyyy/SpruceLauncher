@@ -113,6 +113,17 @@ body:after,.themePreview:before{content:"";position:absolute;inset:0;background:
 #searchMods input{width:250px}
 .files{max-height:38vh;overflow-wrap:anywhere;margin:18px 0}
 .files>div{padding:9px 0;line-height:1.8}
+.dependency-list h3{margin:0 0 8px;font-size:14px}
+.dependency-list h3 span{margin-left:5px;color:var(--soft);font-size:12px;font-weight:400}
+.dependency-list ul{list-style:none;margin:0 0 16px;padding:0}
+.dependency-list ul:last-child{margin-bottom:0}
+.dependency-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:#ffffff09;border-radius:8px}
+.dependency-row+.dependency-row{margin-top:5px}
+.dependency-name{display:grid;gap:4px;min-width:0}
+.dependency-name strong{font-size:14px;white-space:normal}
+.dependency-version{color:var(--soft);font-size:12px}
+.dependency-status{flex-shrink:0}
+.dependency-status.blocked{color:#ffcbad;background:#f58c6126}
 .packInfo{margin-top:18px}
 #theme{flex:1;grid-template-rows:minmax(112px,1fr) auto auto}
 .themePreview{isolation:isolate;position:relative;background-size:cover;background-position:center;display:flex;justify-content:space-between;align-items:end;padding:24px;border-radius:16px;overflow:hidden}

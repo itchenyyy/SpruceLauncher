@@ -164,6 +164,7 @@ class Launcher:
                         loader=plan["loader"], count=len(plan["files"])+len(plan["copies"]))
         if op == "modPreview":
             job.report("正在检查模组依赖")
+            self.pending_mod = None
             replacing = None
             if isinstance(data,str):
                 data = dict(source="mr",id=data)
@@ -177,8 +178,10 @@ class Launcher:
                 files = client.plan(job, info, data["id"],data.get("version"))
             else:
                 files = content.mod_plan(job, info, data["id"],data.get("version"))
-            self.pending_mod = (self._dir(selected), files, selected, replacing)
-            return list(files)
+            target = self._dir(selected)
+            preview = content.mod_preview(job, target / "mods", files, replacing)
+            self.pending_mod = (target, files, selected, replacing)
+            return preview
         if op == "addMods":
             if not self.pending_mod or self.pending_mod[0] != self._dir(selected) or self.pending_mod[2] != selected:
                 raise ValueError("请重新选择模组")

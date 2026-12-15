@@ -1,5 +1,29 @@
 const packButton=()=>btn('packPreview','导入整合包','library','soft')
 const humanKind=k=>({original:'原版',fabric:'Fabric',forge:'Forge',neoforge:'NeoForge'}[k]||k)
+function modInstallPreview(result,key){
+ const statusLabels={download:'将下载',installed:'已安装',disabled:'已禁用',conflict:'同名文件冲突'}
+ const row=mod=>`<li class="dependency-row" title="${esc(mod.file)}">
+   <div class="dependency-name"><strong>${esc(mod.title)}</strong>
+   ${mod.version&&mod.version!==mod.title?`<span class="dependency-version">${esc(mod.version)}</span>`:''}</div>
+   <span class="tag dependency-status ${mod.status==='disabled'||mod.status==='conflict'?'blocked':''}">${statusLabels[mod.status]}</span>
+ </li>`
+ const files=[result.main,...result.dependencies]
+ const downloads=files.filter(file=>file.status==='download').length
+ const blocked=files.some(file=>file.status==='disabled'||file.status==='conflict')
+ const instance=selected()
+ modal('确认安装模组',`
+  <p class="dialogText">安装到 ${esc(instance.title||instance.id)}。${key?.update?'更新前会备份 '+esc(key.old)+'。':''}</p>
+  <div class="list files dependency-list">
+   <h3>主模组</h3>
+   <ul>${row(result.main)}</ul>
+   <h3>必需前置模组 <span>${result.dependencies.length} 个</span></h3>
+   ${result.dependencies.length?`<ul>${result.dependencies.map(row).join('')}</ul>`:'<p>此版本未声明必需前置模组。</p>'}
+  </div>
+  ${blocked?'<p class="dialogText">请在本地模组中启用所需模组，或处理同名文件冲突后再安装。</p>':''}
+  <div class="actions">${btn('dismiss',!downloads&&!blocked?'关闭':'取消','','soft')}
+  ${!blocked&&downloads?btn('addMods','下载并安装 '+downloads+' 个模组','down','primary'):''}</div>`)
+}
+
 async function previewContent(op,key){
  busy=true;document.body.classList.add('busy')
  try{
@@ -7,9 +31,7 @@ async function previewContent(op,key){
   const result=await api(op,key)
   if(!result)return
   if(op==='modPreview'){
-   modal('确认安装模组',`<p class="dialogText">将安装到 ${esc(selected().title||selected().id)} 的模组目录。${key.update?'确认后会备份并替换 '+esc(key.old)+'。':'请确认来源可信，检查是否已安装其他版本。'}</p>
-   <div class="list files">${result.map((file,i)=>`<div><span class="tag">${i?'依赖':'模组'}</span> ${esc(file)}</div>`).join('')}</div>
-   <div class="actions">${btn('dismiss','取消','','soft')}${btn('addMods','安装 '+result.length+' 个文件','down','primary')}</div>`)
+   modInstallPreview(result,key)
   }else{
    modal('导入整合包',`<div class="row packInfo">${cube}${stack(result.name,'Minecraft '+result.base+' · '+humanKind(result.kind)+' '+(result.loader||''))}</div>
     <p class="dialogText">将创建独立实例，共 ${result.count} 个文件。按需下载游戏、加载器和依赖。模组与脚本可运行代码，请仅导入可信的整合包。</p>

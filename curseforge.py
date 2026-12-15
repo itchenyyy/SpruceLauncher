@@ -160,7 +160,8 @@ class CurseForge:
             if "/" in name or not name.lower().endswith(".jar") or name in files:
                 raise ValueError("模组文件名无效或重复")
             selected[pid] = item["id"]
-            files[name] = dict(url=url, sha1=digest.lower(), cf=pid, date=item["fileDate"])
+            files[name] = dict(url=url, sha1=digest.lower(), cf=pid, date=item["fileDate"],
+                               title=mod["name"], version_label=item["displayName"])
             for dep in item.get("dependencies", []):
                 if dep["relationType"] == 3:
                     resolve(dep["modId"])

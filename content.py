@@ -83,12 +83,45 @@ def mod_plan(job, info, project, version=None):
         name = safe_path(file["filename"])
         if "/" in name or not name.lower().endswith(".jar") or name in files:
             raise ValueError("无效或重复的模组文件 " + name)
-        files[name] = file_spec(dict(downloads=[file["url"]], hashes=file["hashes"]))
+        files[name] = dict(file_spec(dict(downloads=[file["url"]], hashes=file["hashes"])),
+                           project_id=pid, version_label=ver.get("version_number") or ver.get("name", ""))
         for dep in ver["dependencies"]:
             if dep["dependency_type"] == "required":
                 resolve(dep.get("project_id"), dep.get("version_id"))
     resolve(project, version)
     return files
+
+
+def mod_file_status(folder, name, spec, replacing=None):
+    dest = checked(folder, name)
+    if dest.with_name(name + ".disabled").exists():
+        return "disabled"
+    if not dest.exists() or name == replacing:
+        return "download"
+    if dest.is_file():
+        with dest.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha1").hexdigest() == spec["sha1"]:
+                return "installed"
+    return "conflict"
+
+
+def mod_preview(job, folder, files, replacing=None):
+    ids = [spec["project_id"] for spec in files.values() if "project_id" in spec]
+    titles = {}
+    if ids:
+        try:
+            projects = job.load(API + "projects?" + urlencode(dict(ids=json.dumps(ids))))
+            titles = {project["id"]: project["title"] for project in projects}
+        except (RuntimeError, ValueError, TypeError, KeyError):
+            # Filenames still identify the exact files when project titles are unavailable.
+            pass
+    rows = []
+    for name, spec in files.items():
+        job.check()
+        rows.append(dict(file=name, title=spec.get("title") or titles.get(spec.get("project_id")) or name,
+                         version=spec.get("version_label", ""),
+                         status=mod_file_status(folder, name, spec, replacing[0] if replacing else None)))
+    return dict(main=rows[0], dependencies=rows[1:])
 
 
 def add_mods(job, folder, files, replacing=None):
@@ -103,14 +136,13 @@ def add_mods(job, folder, files, replacing=None):
             raise ValueError("旧模组已更改，请重新检查")
     new = {}
     for name, spec in files.items():
-        dest = checked(folder, name)
-        if dest.with_name(name + ".disabled").exists():
+        job.check()
+        status = mod_file_status(folder, name, spec, replacing[0] if replacing else None)
+        if status == "disabled":
             raise ValueError("请先在模组管理中启用 " + name)
-        if dest.exists() and dest != old:
-            with dest.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha1").hexdigest() != spec["sha1"]:
-                    raise ValueError("同名文件已存在，未覆盖 " + name)
-        else:
+        if status == "conflict":
+            raise ValueError("同名文件已存在，未覆盖 " + name)
+        if status == "download":
             new[name] = spec
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         Installer(Path(tmp), job.report, job.stop).batch("下载模组与依赖", new)
