@@ -1,14 +1,14 @@
-# 云杉启动器 · Spruce Launcher 0.3.0
+# 云杉启动器 · Spruce Launcher 0.4.0
 
 面向 Windows x64 的非官方 Minecraft Java 版启动器。项目使用 Python、pywebview、Edge WebView2 和 minecraft-launcher-lib。启动器与 Mojang、Microsoft、PCL2 均无隶属关系。
 
-**[下载 Windows 安装包](https://github.com/itchenyyy/SpruceLauncher/releases/download/v0.3.0/SpruceLauncher-Setup-0.3.0-x64.exe)** · [查看发行说明与校验值](https://github.com/itchenyyy/SpruceLauncher/releases/tag/v0.3.0)
+**[下载 Windows 版与查看发行说明](https://github.com/itchenyyy/SpruceLauncher-Releases/releases/latest)**
 
 ![云杉启动器首页](preview.png)
 
 ## 第一次使用
 
-1. 在 Windows 10/11 x64 上双击 `SpruceLauncher-Setup-0.3.0-x64.exe`，按中文向导安装。完成后从开始菜单或桌面打开「云杉启动器」。如缺少 Microsoft Edge WebView2，安装向导会尝试联网补装。已有 WebView2 时也可直接运行单文件版 `SpruceLauncher.exe`。
+1. 在 Windows 10/11 x64 上双击下载的 `SpruceLauncher-Setup-<版本>-x64.exe`，按中文向导安装。完成后从开始菜单或桌面打开「云杉启动器」。如缺少 Microsoft Edge WebView2，安装向导会尝试联网补装。已有 WebView2 时也可直接运行单文件版 `SpruceLauncher.exe`。
 2. 在首页点击狐狸头像设置玩家名。请使用已获授权的游戏，体验游戏可勾选「试玩模式」。
 3. 点击「安装游戏」安装最新正式版，或进入「下载」搜索指定版本。在确认框中选择原版、Fabric、Forge 或 NeoForge。下载直接使用各项目的官方服务，需要联网。网络中断后重新安装同一版本即可复用校验通过的文件。
 4. 安装结束后点击「启动游戏」。在「版本库」中可以切换版本或修复安装。首页的终端按钮可查看最近一次启动日志。
@@ -16,6 +16,10 @@
 如已有游戏，在「设置」中更换游戏根目录，选择包含 `versions`、`assets` 和 `libraries` 的可信目录。启动器会读取该目录的启动配置并运行相应代码。默认开启版本隔离，已有存档位于根目录 `saves` 时应关闭隔离并保存设置。切换隔离或更换目录不会复制或删除存档。
 
 安装程序默认将启动器放在 `%LOCALAPPDATA%\Programs\SpruceLauncher`，只为当前用户安装。可通过 Windows「设置 → 应用」卸载。卸载后保留游戏文件和个人设置。
+
+## 启动器更新
+
+从 v0.4.0 起，启动时会检查 GitHub Releases。在「设置 → 启动器更新」可手动检查，或关闭启动时检查。发现新版后，点击「下载并更新」，启动器会校验文件的 SHA-256，退出并在原位置升级，然后自动重启。安装版会静默运行安装程序，单文件版会替换原 EXE。存档、模组和个人设置保留。使用 v0.3.0 的用户需要先手动升级到 v0.4.0。
 
 ## 0.3.0 模组中心
 
@@ -72,5 +76,7 @@ python -m venv .pack
 ```
 
 生成安装包需要 Inno Setup 6.5 或更高版本。构建脚本使用 dist 目录中已打包的启动器，并验证微软 WebView2 引导程序的数字签名。
+
+发新版时先更新根目录的 `version.txt`，再运行以上两个打包脚本。在公开的 `itchenyyy/SpruceLauncher-Releases` 创建与版本一致的正式 Release，例如 `v0.4.1`。附件保留构建产生的名称 `SpruceLauncher-Setup-0.4.1-x64.exe` 和 `SpruceLauncher.exe`，待上传完成后发布为最新版。启动器读取 GitHub 提供的 SHA-256 摘要，草稿和预发行不会触发更新。
 
 `launcher.py` 处理原生窗口和游戏启动，`installer.py` 处理资源校验、下载和 Java 检测，`loaders.py` 处理 Forge 与 NeoForge，`content.py` 处理在线模组和整合包，`accounts.py` 处理账号，`web/` 包含界面与原创美术资源。依赖许可见 `dist/THIRD_PARTY_NOTICES.txt`。

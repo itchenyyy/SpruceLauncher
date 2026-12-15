@@ -1,14 +1,17 @@
 """Windows desktop entry point for Spruce Launcher."""
 import os
+import sys
 import base64
 import content
 import loaders
+import launcher_update
 import curseforge
 import market
 import updates
 import re
 import subprocess
 import threading
+import webbrowser
 from pathlib import Path
 
 import webview
@@ -22,7 +25,8 @@ WEB = Path(__file__).resolve().parent / "web"
 HOME = Path(os.environ["LOCALAPPDATA"]) / "SpruceLauncher"
 DEFAULTS = dict(root=str(HOME / "game"), name="Player", selected="", memory=4096,
                 java="", width=1280, height=720, isolate=True, client="", demo=False,
-                color="#74efaf", shade=0, wallpaper="", autoMods=False)
+                color="#74efaf", shade=0, wallpaper="", autoMods=False,
+                autoLauncherUpdates=True)
 
 
 def versions(root):
@@ -86,6 +90,8 @@ class Launcher:
         self.log = home / "launch.log"
         self.pending_pack = self.pending_mod = None
         self.update_items = {}
+        self.launcher_release = None
+        self.can_update = bool(getattr(sys, "frozen", False))
 
     @property
     def _root(self):
@@ -108,6 +114,7 @@ class Launcher:
     def _state(self):
         return dict(cfg=self.cfg.copy(), local=list(self.local.values()), java=self.java,
                     hasCF=bool(curseforge.get_key(self.home)),
+                    appVersion=launcher_update.VERSION, canUpdate=self.can_update,
                     user=self.account["username"] if self.account else None)
 
     def _report(self, stage, n=0, total=0):
@@ -205,7 +212,7 @@ class Launcher:
         game = self._dir(name)
         game.mkdir(exist_ok=True, parents=True)
         opts = dict(self.account or offline(self.cfg["name"]), executablePath=java,
-                    launcherName="SpruceLauncher", launcherVersion="0.3.0",
+                    launcherName="SpruceLauncher", launcherVersion=launcher_update.VERSION,
                     jvmArguments=[f"-Xmx{self.cfg['memory']}M", "-Dfile.encoding=UTF-8"],
                     gameDirectory=str(game), customResolution=True, enableLoggingConfig=True,
                     demo=self.cfg["demo"] and not self.account, resolutionWidth=str(self.cfg["width"]),
@@ -275,6 +282,8 @@ class Launcher:
                 new["wallpaper"] = ""
         if "autoMods" in data:
             new["autoMods"] = bool(data["autoMods"])
+        if "autoLauncherUpdates" in data:
+            new["autoLauncherUpdates"] = bool(data["autoLauncherUpdates"])
         save(self.settings, new)
         self.cfg = new
 
@@ -283,6 +292,19 @@ class Launcher:
             self._scan()
         elif op == "save":
             self._configure(data)
+        elif op == "applyLauncherUpdate":
+            if not self.can_update or not self.launcher_release:
+                raise ValueError("请先检查启动器更新")
+            if self.game and self.game.poll() is None:
+                raise ValueError("请退出 Minecraft 后再更新启动器")
+            self.stop.clear()
+            self._report("正在连接 GitHub")
+            try:
+                launcher_update.prepare(self.launcher_release, Path(sys.executable), self.home,
+                                        self._report, self.stop)
+                window.destroy()
+            finally:
+                self.task = None
         elif op == "sourceSettings":
             if data.get("clear"):
                 curseforge.save_key(self.home, "")
@@ -370,6 +392,13 @@ class Launcher:
                 value = True
             elif op == "catalog":
                 value = self._catalog(data)
+            elif op == "checkLauncherUpdate":
+                self.launcher_release = launcher_update.check_latest(
+                    self.can_update and launcher_update.is_installed(Path(sys.executable)),
+                )
+                value = self.launcher_release
+            elif op == "openLauncherRelease":
+                value = webbrowser.open((self.launcher_release or {}).get("release", launcher_update.RELEASES))
             elif op == "search":
                 value = market.search(self.home, **data)
             elif op == "detail":
@@ -418,6 +447,8 @@ class Bridge:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == launcher_update.APPLY_FLAG:
+        sys.exit(launcher_update.apply_job(Path(sys.argv[2])))
     api = Bridge(Launcher())
     window = webview.create_window("云杉启动器", str(WEB / "index.html"), js_api=api,
                                    width=1120, height=700, min_size=(870, 560), frameless=True,

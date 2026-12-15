@@ -1,5 +1,5 @@
 #define ProductName "云杉启动器"
-#define ProductVersion "0.3.0"
+#define ProductVersion Trim(FileRead(FileOpen(SourcePath + "..\version.txt")))
 #define AppExe "SpruceLauncher.exe"
 
 [Setup]

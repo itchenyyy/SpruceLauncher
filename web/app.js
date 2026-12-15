@@ -87,6 +87,11 @@ function settings(){
  ${Object.entries(state.java).map(([path,major])=>`<option value="${esc(path)}" ${c.java===path?'selected':''}>Java ${major} · ${esc(path)}</option>`).join('')}</select></label>${btn('choose','手动选择','folder','soft','java')}</div>
  <div class="inline">${num('memory','最大内存 (MB)',512,65536)}${num('width','窗口宽度',640,7680)}${num('height','窗口高度',360,4320)}</div>
  <label><input type="checkbox" name="isolate" ${c.isolate?'checked':''}>版本隔离 · 将存档、模组和设置分别保存在各版本文件夹中</label>
+ <div class="row">
+ ${stack('启动器更新','当前版本 v'+state.appVersion+' · GitHub Releases')}
+ <label><input type="checkbox" name="autoLauncherUpdates" ${c.autoLauncherUpdates?'checked':''}>启动时检查</label>
+ ${btn('checkLauncherUpdate','检查更新','refresh','soft')}
+ </div>
  <div class="line"><small>更换目录或切换隔离方式不会迁移原有文件</small><button class="primary">保存设置</button></div>
  </form>`
 }
@@ -137,7 +142,10 @@ function progress(task){
 async function run(op,data){
  if(busy)return
  busy=true;document.body.classList.add('busy');drawHome()
- if(op==='install'||op==='importPack'){await show('home');progress({stage:'准备安装'})}
+ if(op==='install'||op==='importPack'||op==='applyLauncherUpdate'){
+  await show('home')
+  progress({stage:op==='applyLauncherUpdate'?'正在连接 GitHub':'准备安装'})
+ }
  try{
   state=await api(op,data)
   if(op==='play')playing=true
@@ -147,6 +155,32 @@ async function run(op,data){
  }finally{
   busy=false;document.body.classList.remove('busy');progress(null);await show()
  }
+}
+let checkingLauncherUpdate=false
+async function checkLauncherUpdate(manual){
+ if(checkingLauncherUpdate)return
+ checkingLauncherUpdate=true
+ if(manual)notify('正在检查启动器更新…')
+ try{
+  const update=await api('checkLauncherUpdate')
+  if(!update){
+   if(manual)notify('已是最新版本')
+   return
+  }
+  if(!manual&&(busy||playing||dialog.open)){
+   notify('发现 v'+update.version+'，可在设置中更新')
+   return
+  }
+  const canInstall=state.canUpdate&&!playing
+  modal('发现新版本',`<p class="dialogText">v${esc(state.appVersion)} → v${esc(update.version)} · ${(update.size/1e6).toFixed(1)} MB</p>
+  <p class="dialogText">${canInstall?'将从 GitHub 下载并校验更新，完成后自动重启启动器。':playing?'请退出 Minecraft 后再检查更新。':'可前往 GitHub 下载新版。'}</p>
+  <div class="actions">
+  ${btn('openLauncherRelease','发行说明','','soft')}
+  ${btn('dismiss','稍后','','soft')}
+  ${canInstall?btn('applyLauncherUpdate','下载并更新','down','primary'):''}
+  </div>`)
+ }catch(e){if(manual)fail(e)}
+ finally{checkingLauncherUpdate=false}
 }
 async function click(act,key){
  if(['close','min','zoom','cancel'].includes(act)){
@@ -162,6 +196,11 @@ async function click(act,key){
  case 'offline':case 'ms':return profile(act==='ms')
  case 'open':return api('open',key)
  case 'play':return run('play')
+ case 'checkLauncherUpdate':return checkLauncherUpdate(true)
+ case 'openLauncherRelease':return api('openLauncherRelease')
+ case 'applyLauncherUpdate':
+  dialog.close()
+  return run('applyLauncherUpdate')
  case 'latest':return confirmInstall(latest().id)
  case 'repair':{const v=state.local.find(v=>v.id===key);return confirmInstall(v.base,v)}
  case 'install':return confirmInstall(key)
@@ -182,7 +221,10 @@ async function submit(form){
  if(form.id==='sourceSettings')return saveSources(data)
  if(form.id==='install')return run('install',{base:data.base,kind:data.kind,loader:data.loader||null})
  if(form.id==='login')return run('login',data.client.trim())
- if(form.id==='settings')data.isolate=!!data.isolate
+ if(form.id==='settings'){
+  data.isolate=!!data.isolate
+  data.autoLauncherUpdates=!!data.autoLauncherUpdates
+ }
  if(form.id==='offline')data.demo=!!data.demo
  state=await api('save',data)
  await show();notify('已保存')
@@ -211,10 +253,12 @@ async function poll(){
 }
 async function init(){
  state=await api('scan')
+ $('#appVersion').textContent='Spruce Launcher  v'+state.appVersion
  await background()
  await show()
  getCatalog()
  poll()
+ if(state.cfg.autoLauncherUpdates&&state.canUpdate)checkLauncherUpdate(false)
 }
 if(window.pywebview?.api)init().catch(fail)
 else window.addEventListener('pywebviewready',()=>init().catch(fail),{once:true})
