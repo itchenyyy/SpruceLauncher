@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import launcher_update as update
 from installer import Cancelled
@@ -37,11 +37,12 @@ class LauncherUpdateTests(unittest.TestCase):
     def test_reject_corrupt_download_and_handle_cancellation(self):
         info = update.release_update(dict(tag_name="v0.10.0", assets=[self.asset(update.EXE)]),
                                      False, "0.9.9")
-        response = Mock(status_code=200, is_redirect=False)
+        response = MagicMock(status_code=200, is_redirect=False)
         response.iter_content.return_value = iter([b"bad"])
         stop = threading.Event()
         with tempfile.TemporaryDirectory() as root, patch("launcher_update.requests.get") as get:
-            get.return_value.__enter__.return_value = response
+            get.return_value = response
+            response.__enter__.return_value = response
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 update.download(info, Path(root) / "bad.exe", Mock(), stop)
             stop.set()

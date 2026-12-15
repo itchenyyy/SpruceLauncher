@@ -15,3 +15,5 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notm
 Copy-Item -LiteralPath "$root\README.md" -Destination "$root\dist\README.md"
 & $compiler "$PSScriptRoot\SpruceLauncher.iss"
 if ($LASTEXITCODE) { throw "ISCC failed with code $LASTEXITCODE." }
+& "$root\.pack\Scripts\python.exe" "$PSScriptRoot\release_manifest.py"
+if ($LASTEXITCODE) { throw 'Failed to generate release metadata.' }

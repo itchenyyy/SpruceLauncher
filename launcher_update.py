@@ -19,7 +19,6 @@ from installer import Cancelled
 
 VERSION = Path(__file__).with_name("version.txt").read_text(encoding="utf-8-sig").strip()
 REPO = "itchenyyy/SpruceLauncher-Releases"
-API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES = f"https://github.com/{REPO}/releases"
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{93593A69-E8EF-4F24-B235-FC9A25BF6A17}_is1"
 EXE = "SpruceLauncher.exe"
@@ -73,47 +72,54 @@ def release_update(release, installed, version=VERSION):
 
 def check_latest(installed):
     try:
-        response = requests.get(API, headers={"Accept": "application/vnd.github+json"},
-                                timeout=(6, 12), allow_redirects=False)
-        if response.status_code in (403, 429):
-            raise ValueError("GitHub 暂时限制更新请求，请稍后重试")
-        if response.status_code == 404:
-            raise ValueError("找不到 GitHub 更新源，请稍后重试")
-        if response.status_code != 200:
-            raise ValueError(f"GitHub 更新检查失败（HTTP {response.status_code}）")
-        return release_update(response.json(), installed)
+        url = f"{RELEASES}/latest/download/update.json"
+        with github_file(url) as response:
+            body = bytearray()
+            for chunk in response.iter_content(chunk_size=8192):
+                body.extend(chunk)
+                if len(body) > 32768:
+                    raise ValueError("GitHub 更新清单过大")
+            return release_update(json.loads(body), installed)
     except requests.RequestException:
         raise ValueError("暂时无法连接 GitHub，请检查网络后重试") from None
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError("GitHub 更新清单格式无效") from None
+
+
+def github_file(url):
+    for _ in range(5):
+        response = requests.get(url, stream=True, timeout=(7, 20), allow_redirects=False)
+        if response.is_redirect:
+            url = response.headers["Location"]
+            response.close()
+            host = urlsplit(url)
+            if host.scheme == "https" and (
+                host.netloc in ("release-assets.githubusercontent.com", "objects.githubusercontent.com")
+                or url.startswith(f"{RELEASES}/download/")
+            ):
+                continue
+            raise ValueError("GitHub 下载跳转地址无效")
+        if response.status_code == 200:
+            return response
+        response.close()
+        raise ValueError(f"GitHub 下载失败（HTTP {response.status_code}）")
+    raise ValueError("GitHub 下载重定向次数过多")
 
 
 def download(update, dest, report, stop):
     checksum = hashlib.sha256()
     total = 0
     try:
-        url = update["url"]
-        for _ in range(5):
-            with requests.get(url, stream=True, timeout=(7, 20), allow_redirects=False) as response:
-                if response.is_redirect:
-                    url = response.headers["Location"]
-                    host = urlsplit(url)
-                    if host.scheme != "https" or host.netloc not in (
-                        "release-assets.githubusercontent.com", "objects.githubusercontent.com",
-                    ):
-                        raise ValueError("GitHub 下载跳转地址无效")
-                    continue
-                if response.status_code != 200:
-                    raise ValueError(f"下载更新失败（HTTP {response.status_code}）")
-                with dest.open("xb") as stream:
-                    for chunk in response.iter_content(chunk_size=256 * 1024):
-                        if stop.is_set():
-                            raise Cancelled()
-                        total += len(chunk)
-                        if total > update["size"]:
-                            raise ValueError("更新文件大小不匹配")
-                        checksum.update(chunk)
-                        stream.write(chunk)
-                        report("正在下载启动器更新", total // 1024, (update["size"] + 1023) // 1024)
-                break
+        with github_file(update["url"]) as response, dest.open("xb") as stream:
+            for chunk in response.iter_content(chunk_size=256 * 1024):
+                if stop.is_set():
+                    raise Cancelled()
+                total += len(chunk)
+                if total > update["size"]:
+                    raise ValueError("更新文件大小不匹配")
+                checksum.update(chunk)
+                stream.write(chunk)
+                report("正在下载启动器更新", total // 1024, (update["size"] + 1023) // 1024)
         if total != update["size"] or checksum.hexdigest() != update["sha"]:
             raise ValueError("更新文件 SHA-256 校验失败，请重新下载")
     except requests.RequestException:

@@ -77,6 +77,6 @@ python -m venv .pack
 
 生成安装包需要 Inno Setup 6.5 或更高版本。构建脚本使用 dist 目录中已打包的启动器，并验证微软 WebView2 引导程序的数字签名。
 
-发新版时先更新根目录的 `version.txt`，再运行以上两个打包脚本。在公开的 `itchenyyy/SpruceLauncher-Releases` 创建与版本一致的正式 Release，例如 `v0.4.1`。附件保留构建产生的名称 `SpruceLauncher-Setup-0.4.1-x64.exe` 和 `SpruceLauncher.exe`，待上传完成后发布为最新版。启动器读取 GitHub 提供的 SHA-256 摘要，草稿和预发行不会触发更新。
+发新版时先更新根目录的 `version.txt`，再运行以上两个打包脚本。在公开的 `itchenyyy/SpruceLauncher-Releases` 创建与版本一致的正式 Release，例如 `v0.4.1`。上传 `dist` 中的新版安装程序、`SpruceLauncher.exe`、`update.json` 和 `SHA256SUMS.txt`，保留原文件名。待附件上传完成后发布为最新版，启动器会读取 `update.json` 中的版本和 SHA-256。
 
 `launcher.py` 处理原生窗口和游戏启动，`installer.py` 处理资源校验、下载和 Java 检测，`loaders.py` 处理 Forge 与 NeoForge，`content.py` 处理在线模组和整合包，`accounts.py` 处理账号，`web/` 包含界面与原创美术资源。依赖许可见 `dist/THIRD_PARTY_NOTICES.txt`。
