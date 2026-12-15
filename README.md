@@ -1,10 +1,12 @@
-# 云杉启动器 · Spruce Launcher 0.4.2
+# 云杉启动器 · Spruce Launcher 0.5.0
 
 面向 Windows x64 的非官方 Minecraft Java 版启动器。项目使用 Python、pywebview、Edge WebView2 和 minecraft-launcher-lib。启动器与 Mojang、Microsoft、PCL2 均无隶属关系。
 
 **[下载 Windows 版与查看发行说明](https://github.com/itchenyyy/SpruceLauncher-Releases/releases/latest)**
 
 ![云杉启动器首页](preview.png)
+
+v0.5.0 更新了首页和侧栏导航，统一了模组中心的搜索和卡片样式，并按游戏目录、运行环境和更新重新组织设置。
 
 ## 第一次使用
 

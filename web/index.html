@@ -12,28 +12,50 @@
 <script src="app.js" defer></script>
 </head>
 <body>
+<aside class="sidebar">
+  <div class="brand">
+    <span id="pine" aria-hidden="true"></span>
+    <span><strong>云杉启动器</strong><small>Spruce Launcher</small></span>
+  </div>
+  <nav aria-label="主导航"></nav>
+  <div class="sidebar-bottom"><span id="appVersion"></span></div>
+</aside>
 <header>
   <div class="pywebview-drag-region drag"></div>
-  <div class="brand"><span id="pine"></span>云杉启动器</div>
-  <nav></nav>
-  <div id="win"></div>
+  <span id="location" aria-hidden="true"></span>
+  <div id="win" role="group" aria-label="窗口控制"></div>
 </header>
 <main>
   <section id="home">
-    <div id="title" aria-label="Minecraft Java Edition"></div>
-    <div class="dock">
-      <button id="profile" data-act="profile"></button>
-      <div class="divider"></div>
-      <button id="version" data-act="library"></button>
-      <div id="shortcuts"></div>
-      <button class="primary" id="play"></button>
+    <section class="hero" aria-labelledby="game-title">
+      <div class="hero-content">
+        <h1 id="game-title">Minecraft</h1>
+        <p class="edition">Java 版</p>
+        <p id="game-summary"></p>
+        <button type="button" class="primary" id="play"></button>
+      </div>
+    </section>
+    <div class="home-cards">
+      <section class="home-card" aria-labelledby="version-label">
+        <div class="line"><h2 id="version-label">当前实例</h2><div id="shortcuts" class="inline"></div></div>
+        <button type="button" id="version" data-act="library"></button>
+      </section>
+      <section class="home-card" aria-labelledby="profile-label">
+        <div class="line"><h2 id="profile-label">玩家账号</h2></div>
+        <button type="button" id="profile" data-act="profile"></button>
+      </section>
     </div>
-    <footer><span id="env"></span><span id="appVersion"></span></footer>
   </section>
   <section id="page" hidden></section>
 </main>
-<div id="progress" hidden></div>
-<div id="toast" hidden></div>
-<dialog></dialog>
+<footer><span id="env"></span></footer>
+<div id="progress" hidden>
+  <div class="line"><strong id="progress-label" role="status"></strong><span id="progress-count"></span>
+    <button type="button" class="soft" data-act="cancel">取消</button>
+  </div>
+  <progress aria-labelledby="progress-label"></progress>
+</div>
+<div id="toast" role="status" aria-atomic="true" hidden></div>
+<dialog aria-labelledby="dialog-title"></dialog>
 </body>
 </html>

@@ -43,28 +43,27 @@ function applyTheme(color=state.cfg.color,shade=state.cfg.shade){
  const style=document.documentElement.style
  style.setProperty('--mint',color)
  style.setProperty('--shade',shade/100)
- const [r,g,b]=color.match(/\w\w/g).map(x=>parseInt(x,16))
- style.setProperty('--ink',r*.299+g*.587+b*.114<143?'white':'#10221f')
+ const luminance=color.match(/[\da-f]{2}/gi).map((part,index)=>{
+  const channel=parseInt(part,16)/255
+  return (channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4)*[.2126,.7152,.0722][index]
+ }).reduce((sum,channel)=>sum+channel,0)
+ style.setProperty('--ink',luminance>.179?'#000':'#fff')
 }
 async function background(){
  const src=await api('wallpaper')
- document.body.style.backgroundImage=src?'url("'+src+'")':''
+ if(src)document.documentElement.style.setProperty('--wallpaper','url("'+src+'")')
+ else document.documentElement.style.removeProperty('--wallpaper')
 }
 function themes(){
  const c=state.cfg
  page.innerHTML=toolbar('个性化',btn('settings','返回设置','settings','soft'))+
  `<form id="theme" class="settings list">
- <div class="themePreview"><span>Spruce</span><div class="primary">${icon('play')} 启动游戏</div></div>
+ <div class="themePreview"><span>Minecraft</span><div class="primary">${icon('play')} 启动游戏</div></div>
  <div class="line"><div class="inline">主题色 ${['#74efaf','#92cdff','#cfb6ff','#ffb9ac','#ffd979'].map(color=>`<button type="button" data-act="color" data-key="${color}" style="background:${color}" class="swatch" title="${color}"></button>`).join('')}<input name="color" type="color" value="${esc(c.color)}" aria-label="自定义主题色"></div>
  <label>背景遮罩<input name="shade" type="range" min="0" max="75" value="${Number(c.shade)}"><output>${Number(c.shade)}%</output></label></div>
  <div class="line"><small>支持 JPG、PNG 和 WebP，最大 12 MB</small><div class="inline">${btn('pickImage','更换壁纸','folder','soft')}${btn('resetTheme','恢复默认','','soft')}<button class="primary">保存主题</button></div></div></form>`
  const f=$('#theme')
- themePreview()
  f.oninput=()=>{applyTheme(f.color.value,f.shade.value);$('output').textContent=f.shade.value+'%'}
-}
-function themePreview(){
- const preview=$('.themePreview')
- if(preview)preview.style.backgroundImage=getComputedStyle(document.body).backgroundImage
 }
 async function extras(act,key){
  switch(act){
@@ -78,7 +77,7 @@ async function extras(act,key){
  case 'color':$('#theme').color.value=key;return $('#theme').oninput()
  case 'pickImage':
   state=await api('pickImage')
-  await background();themePreview();return
+  await background();return
  case 'resetTheme':
   state=await api('save',{color:'#74efaf',shade:0,reset:true})
   applyTheme();await background();return themes()

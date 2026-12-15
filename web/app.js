@@ -23,15 +23,19 @@ async function api(op,data=null){
 }
 function drawHome(){
  const c=state.cfg,v=selected(),next=latest()
- $('#profile').innerHTML=fox+stack(state.user||c.name,state.user?'微软账号':c.demo?'试玩模式':'离线账号')+icon('arrow',16)
- $('#version').innerHTML=cube+stack(v?v.title||'Minecraft '+v.base:next?'Minecraft '+next.id:'选择游戏版本',v?(v.title?v.base+' · ':'')+v.kind+(v.loader?' '+v.loader:'')+'  ·  Java '+v.java:next?'最新正式版  ·  待安装':'打开版本库')+icon('arrow',16)
- $('#version').title=v?.id||'切换游戏版本'
+ $('#profile').innerHTML=`<span class="account-icon">${fox}</span>`+stack(state.user||c.name,state.user?'微软账号':c.demo?'试玩模式':'离线账号')+icon('chevron',16)
+ $('#version').innerHTML=`<span class="instance-icon">${cube}</span>`+stack(v?v.title||'Minecraft '+v.base:'未选择实例',v?v.kind+(v.loader?' '+v.loader:'')+' · Java '+v.java:'在版本库中选择或安装')+icon('chevron',16)
+ $('#profile').setAttribute('aria-label','管理账号 '+(state.user||c.name))
+ $('#version').setAttribute('aria-label','管理当前实例'+(v?' '+(v.title||v.id):''))
+ $('#game-summary').textContent=v?[v.base,v.kind,v.loader].filter(Boolean).join(' · '):next?'最新正式版 '+next.id:'选择一个游戏版本开始'
  const play=$('#play')
  play.disabled=playing||busy
  play.dataset.act=v?'play':next?'latest':'down'
- play.innerHTML=icon(playing?'check':v?'play':'down',23)+(playing?'游戏运行中':v?'启动游戏':next?'安装游戏':'下载游戏')
+ play.innerHTML=icon(playing?'check':v?'play':'down',19)+(playing?'游戏运行中':v?'启动游戏':next?'安装游戏':'下载游戏')
  const java=state.java[c.java]||v?.java
- $('#env').innerHTML=`<i class="dot"></i>${java?'Java '+java:'Java 自动匹配'} &nbsp; · &nbsp; ${c.memory} MB &nbsp; · &nbsp; ${c.isolate||v?.source?'版本隔离':'共享目录'}`
+ $('#env').innerHTML=`<span>${icon('cpu',14)}${java?'Java '+java:'Java 自动匹配'}</span>
+ <span>${Number(c.memory).toLocaleString('zh-CN')} MB</span>
+ <span>${c.isolate||v?.source?'版本隔离':'共享目录'}</span>`
 }
 function library(){
  page.innerHTML=toolbar('版本库',packButton()+openBtn('root','打开游戏根目录')+btn('refresh','刷新','refresh','soft')+btn('down','安装版本','plus','primary'))+
@@ -40,13 +44,13 @@ function library(){
  return `<div class="row ${active?'current':''}">${cube}${stack(v.title||v.id,(v.title?'整合包 · '+v.base+' · ':'')+v.kind+(v.loader?' '+v.loader:'')+'  ·  Java '+v.java)}
  ${active?'<span class="tag">当前版本</span>':''}
  ${!v.source&&(v.managed||v.id===(v.loader?'fabric-loader-'+v.loader+'-'+v.base:v.base))?btn('repair','修复','fix','soft',v.id):''}
- ${btn('select',active?'返回首页':'选择版本','',active?'':'primary',v.id)}</div>`
+ ${btn('select',active?'返回首页':'选择版本','',active?'':'soft',v.id)}</div>`
  }).join('')||empty('library','版本库还是空的，先安装一个游戏版本吧。',btn('down','前往下载','down','primary')+btn('choose','选择已有游戏目录','folder','soft','root'))}</div>`
 }
 function downloads(){
  page.innerHTML=toolbar('下载游戏',packButton()+btn('reload','刷新列表','refresh','soft'))+
  `<div class="toolbar"><div class="tabs">${['release','snapshot'].map((t,i)=>btn('filter',i?'快照版':'正式版','',filter===t?'active':'',t)).join('')}</div>
- <input id="query" type="search" value="${esc(query)}" placeholder="搜索版本号" aria-label="搜索版本号"></div><div id="results" class="list"></div>`
+ <div class="queryBox">${icon('search',17)}<input id="query" type="search" value="${esc(query)}" placeholder="搜索版本号" aria-label="搜索版本号"></div></div><div id="results" class="list"></div>`
  $('#query').oninput=e=>{query=e.target.value;results()}
  results()
 }
@@ -80,26 +84,41 @@ async function getCatalog(force=false){
 function settings(){
  const c=state.cfg
  const num=(id,text,min,max)=>`<label class="field">${text}<input required type="number" name="${id}" min="${min}" max="${max}" value="${Number(c[id])}"></label>`
- page.innerHTML=toolbar('启动设置',btn('theme','个性化','','primary')+openBtn('saves','打开存档目录','存档')+openBtn('packs','打开资源包目录','资源包')+openBtn('log','打开最近的启动日志','启动日志','log'))+
- `<form id="settings" class="list settings">
+ page.innerHTML=toolbar('启动设置',btn('theme','个性化','palette','soft')+openBtn('log','打开最近的启动日志','启动日志','log'))+
+ `<form id="settings" class="settings-form">
+ <div class="list settings">
+ <section class="settings-group"><h2>游戏目录</h2>
  <div class="row">${stack('游戏根目录',c.root)}${openBtn('root','打开游戏根目录')}${btn('choose','更换目录','','soft','root')}</div>
+ <div class="row"><label><input type="checkbox" name="isolate" ${c.isolate?'checked':''}>按版本保存存档、模组和设置</label>
+ <div class="inline">${openBtn('saves','打开存档目录','存档')}${openBtn('packs','打开资源包目录','资源包')}</div></div>
+ </section>
+ <section class="settings-group"><h2>运行环境</h2>
  <div class="inline"><label class="field">Java 运行时<select name="java"><option value="">自动匹配游戏版本</option>
  ${Object.entries(state.java).map(([path,major])=>`<option value="${esc(path)}" ${c.java===path?'selected':''}>Java ${major} · ${esc(path)}</option>`).join('')}</select></label>${btn('choose','手动选择','folder','soft','java')}</div>
  <div class="inline">${num('memory','最大内存 (MB)',512,65536)}${num('width','窗口宽度',640,7680)}${num('height','窗口高度',360,4320)}</div>
- <label><input type="checkbox" name="isolate" ${c.isolate?'checked':''}>版本隔离 · 将存档、模组和设置分别保存在各版本文件夹中</label>
+ </section>
+ <section class="settings-group"><h2>更新</h2>
  <div class="row">
  ${stack('启动器更新','当前版本 v'+state.appVersion+' · GitHub Releases')}
  <label><input type="checkbox" name="autoLauncherUpdates" ${c.autoLauncherUpdates?'checked':''}>启动时检查</label>
  ${btn('checkLauncherUpdate','检查更新','refresh','soft')}
  </div>
- <div class="line"><small>更换目录或切换隔离方式不会迁移原有文件</small><button class="primary">保存设置</button></div>
+ </section>
+ </div>
+ <div class="line settings-actions"><small>更换目录或切换隔离方式不会迁移原有文件</small><button class="primary">保存设置</button></div>
  </form>`
 }
 async function show(name=tab){
  applyTheme()
  tab=name
  if(tab!=='mods'){++viewToken;panel='market'}
- $('nav').innerHTML=Object.entries(navs).map(([id,text])=>btn(id,text,id,id===tab?'active':'')).join('')
+ for(const link of $('nav').querySelectorAll('button')){
+  const active=link.dataset.act===tab
+  link.classList.toggle('active',active)
+  if(active)link.setAttribute('aria-current','page')
+  else link.removeAttribute('aria-current')
+ }
+ $('#location').textContent=navs[name]
  page.hidden=tab==='home';$('#home').hidden=!page.hidden
  drawHome()
  if(tab==='library')library()
@@ -108,7 +127,7 @@ async function show(name=tab){
  if(tab==='mods')await mods()
 }
 function modal(title,html){
- dialog.innerHTML=toolbar(title,btn('dismiss','','close','','','关闭'))+html
+ dialog.innerHTML=`<div class="toolbar"><h2 id="dialog-title">${esc(title)}</h2>${btn('dismiss','','close','','','关闭')}</div>`+html
  if(!dialog.open)dialog.showModal()
 }
 function profile(ms=!!state.user){
@@ -137,7 +156,12 @@ function confirmInstall(base,v){
 function progress(task){
  const box=$('#progress')
  box.hidden=!task
- if(task)box.innerHTML=`<div><strong>${esc(task.stage)}</strong><span>${task.total?task.n+' / '+task.total:''}</span>${btn('cancel','取消')}</div><progress ${task.total?'value="'+task.n+'" max="'+task.total+'"':''}></progress>`
+ if(!task)return
+ const label=$('#progress-label'),bar=box.querySelector('progress')
+ if(label.textContent!==task.stage)label.textContent=task.stage
+ $('#progress-count').textContent=task.total?task.n+' / '+task.total:''
+ if(task.total){bar.max=task.total;bar.value=task.n}
+ else bar.removeAttribute('value')
 }
 async function run(op,data){
  if(busy)return
@@ -236,11 +260,13 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('submit',e=>{e.preventDefault();submit(e.target).catch(fail)})
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!dialog.open&&!busy)show('home')
+ if(e.key==='Escape'&&!dialog.open&&!busy&&!e.target.matches('input,select,textarea'))show('home').catch(fail)
 })
 $('.drag').ondblclick=()=>api('zoom')
 $('#pine').innerHTML=tree
-$('#title').innerHTML=wordmark()
+$('nav').innerHTML=[['游戏',['home','library','down']],['管理',['mods','settings']]].map(([name,links])=>
+ `<div class="nav-group"><span class="nav-label">${name}</span>${links.map(id=>btn(id,navs[id],id)).join('')}</div>`
+).join('')
 $('#win').innerHTML=['min','zoom','close'].map((a,i)=>btn(a,'',a,'','',['最小化','最大化或还原','关闭'][i])).join('')
 $('#shortcuts').innerHTML=openBtn('game','打开游戏目录')+openBtn('log','查看启动日志','','log')
 async function poll(){
@@ -253,7 +279,7 @@ async function poll(){
 }
 async function init(){
  state=await api('scan')
- $('#appVersion').textContent='Spruce Launcher  v'+state.appVersion
+ $('#appVersion').textContent='v'+state.appVersion
  await background()
  await show()
  getCatalog()

@@ -5,7 +5,8 @@ const paths={
  mods:'M4 4h5a3 3 0 1 1 6 0h5v6a3 3 0 1 0 0 5v5h-6a3 3 0 1 0-5 0H4v-6a3 3 0 1 0 0-5Z',
  settings:'m10 2-.6 2.4-2 .9-2.2-1.1-2.3 3.9 2 1.7v4.4l-2 1.7 2.3 3.9 2.2-1.1 2 .9L10 22h4l.6-2.4 2-.9 2.2 1.1 2.3-3.9-2-1.7V9.8l2-1.7-2.3-3.9-2.2 1.1-2-.9L14 2Z M15.3 12a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 1 1 6.6 0',
  min:'M4 12h16', zoom:'M5 5h14v14H5Z',close:'M5 5l14 14M19 5 5 19',
- arrow:'m6 9 6 6 6-6', folder:'M3 19V5h7l2 3h9v11Z',
+ arrow:'m6 9 6 6 6-6', chevron:'m9 6 6 6-6 6', folder:'M3 19V5h7l2 3h9v11Z',
+ palette:'M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.5-3.3 1 1 0 0 1 .8-1.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9ZM7 12h.1M9 7.5h.1M14 7h.1M17 10h.1',
  log:'M3 4h18v16H3Z m4 5 3 3-3 3m6 0h4',
  play:'M6 4q0-2 2-1l13 8q2 1 0 2L8 21q-2 1-2-1Z',
  refresh:'M20 10a8 8 0 1 0-2 8 M20 4v6h-6',
@@ -32,13 +33,3 @@ const fox=`<svg width="42" height="42" viewBox="0 0 12 12" shape-rendering="cris
 <path fill="#452e25" d="M0 0h3v3h6V0h3v10H0Z"/><path fill="#ee8236" d="M0 2h2v1h8V2h2v9H0Z"/>
 <path fill="#ffab4d" d="M0 3h6v7H0Z"/><path fill="#fff2d8" d="M0 7h2v1h2v1h4V8h2V7h2v4h-2v1H2v-1H0Z"/>
 <path fill="#2c2324" d="M2 6h2v2H2zm6 0h2v2H8zM5 8h2v2H5Z"/></svg>`
-function wordmark(){
- const letters={M:[17,27,31,21,17,17,17],I:[7,2,2,2,2,2,7],N:[17,25,29,31,23,19,17],E:[31,16,16,30,16,16,31],C:[15,24,16,16,16,24,15],R:[30,17,17,30,20,18,17],A:[14,27,17,31,17,17,17],F:[31,16,16,30,16,16,16],T:[31,4,4,4,4,4,4]}
- let d='',x=0
- for (const c of 'MINECRAFT'){
-   const w=c==='I'?3:5
-   letters[c].forEach((row,y)=>{for(let i=0;i<w;i++) if(row & (1<<(w-1-i))) d+='M'+(x+i)+' '+y+'h1v1h-1z'})
-   x+=w+1
- }
- return `<svg viewBox="-1 -1 53 10"><path d="${d}" stroke="#10221f" stroke-width="1.2" transform="translate(0 .55)"/><path d="${d}" fill="#97aba5" transform="translate(0 .55)"/><path d="${d}" fill="ivory"/></svg><div>JAVA EDITION</div>`
-}

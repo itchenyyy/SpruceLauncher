@@ -455,5 +455,5 @@ if __name__ == "__main__":
     api = Bridge(Launcher())
     window = webview.create_window("云杉启动器", str(WEB / "index.html"), js_api=api,
                                    width=1120, height=700, min_size=(870, 560), frameless=True,
-                                   easy_drag=False, background_color="#10211f")
+                                   easy_drag=False, background_color="#10161d")
     webview.start(gui="edgechromium", icon=str(WEB / "spruce.ico"))
