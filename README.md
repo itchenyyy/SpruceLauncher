@@ -1,4 +1,4 @@
-# 云杉启动器 · Spruce Launcher 0.5.1
+# 云杉启动器 · Spruce Launcher 0.6.0
 
 面向 Windows x64 的非官方 Minecraft Java 版启动器。项目使用 Python、pywebview、Edge WebView2 和 minecraft-launcher-lib。启动器与 Mojang、Microsoft、PCL2 均无隶属关系。
 
@@ -6,7 +6,7 @@
 
 ![云杉启动器首页](preview.png)
 
-v0.5.1 支持从资源管理器拖入整合包到版本库。使用 Modrinth 清单的整合包可从 Modrinth CDN 和 ForgeCDN 下载文件，下载失败时自动尝试清单中的备用地址。
+v0.6.0 带来湖畔首页、顶部导航和更清晰的实线边框。点击首页左下角的实例名称就能切换版本。在版本库拖入 CurseForge 整合包即可预览，下载必需文件时需要自己的 CurseForge API 密钥。
 
 ## 第一次使用
 
@@ -44,7 +44,8 @@ v0.5.1 支持从资源管理器拖入整合包到版本库。使用 Modrinth 清
 从 Windows 资源管理器将一个 `.mrpack` 或 `.zip` 文件拖到「版本库」内容区，松开后会自动识别。也可以在「下载」或「版本库」点击「导入整合包」。核对游戏版本和加载器后确认，启动器会按需下载并新建独立的 `versions/pack-…` 实例，即使关闭全局版本隔离也不会与原实例共用存档。游戏核心和加载器由基础版本提供，请保留基础版本。请只导入可信来源的文件，启动游戏时模组和脚本可以运行代码。
 
 - Modrinth 格式版本 1 的 `.mrpack` 和含根目录 `modrinth.index.json` 的 `.zip` 均可自动识别。按清单安装游戏及加载器，从 Modrinth CDN 或 ForgeCDN 下载必需客户端文件并校验 SHA-1，跳过可选和仅服务端文件，按顺序应用 overrides 和 client-overrides 中支持的内容。
-- 本地 `.zip` 需先选择对应的游戏版本和加载器。支持根目录或单层文件夹中的实际 mods、config、resourcepacks、shaderpacks、saves 等游戏内容。不会导入任意未知目录、启动器配置或 Java。仅引用 CurseForge 文件编号的包暂不支持。
+- CurseForge `.zip` 支持根目录的 `manifest.json`（版本 1）。预览无需密钥。下载时可在导入窗口填写自己的 CurseForge API 密钥。按项目和文件编号获取指定版本的必需模组、资源包及光影包，跳过可选文件。若必需文件不可用、缺少校验值或作者限制第三方下载，启动器会提示文件编号并停止导入。支持清单指定的覆盖目录以及 hotai、minemenu 等配置。
+- 无清单的本地 `.zip` 需先选择对应的游戏版本和加载器。支持根目录或单层文件夹中的实际 mods、config、resourcepacks、shaderpacks、saves 等游戏内容。不会导入任意未知目录、启动器配置或 Java。
 - 压缩包最多 30,000 个条目，解压后上限 4 GB，清单下载上限 3,000 项。
 
 ### 个性化

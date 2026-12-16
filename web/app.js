@@ -5,6 +5,8 @@ const dialog=$('dialog'), page=$('#page')
 let state, catalog=[], tab='home', filter='release', query='', busy=false, playing=false, toastTimer, loading=false, loadError=''
 const selected=()=>state.local.find(v=>v.id===state.cfg.selected)
 const latest=()=>catalog.find(v=>v.type==='release')
+const instanceTitle=v=>v.title||(v.id===v.base||v.managed||v.id==='fabric-loader-'+v.loader+'-'+v.base?'Minecraft '+v.base:v.id)
+const instanceDetail=v=>[v.title?v.base:null,v.kind,v.loader].filter(Boolean).join(' · ')
 const btn=(act,text,ico='',style='',data='',title='')=>`<button type="button" data-act="${act}" data-key="${esc(data)}" class="${style}" title="${esc(title)}" aria-label="${esc(title||text)}">${ico?icon(ico):''}${esc(text)}</button>`
 const stack=(title,sub)=>`<div class="stack"><strong>${esc(title)}</strong><small>${esc(sub)}</small></div>`
 const openBtn=(key,title,text='',ico='folder')=>btn('open',text,ico,'soft',key,title)
@@ -23,11 +25,11 @@ async function api(op,data=null){
 }
 function drawHome(){
  const c=state.cfg,v=selected(),next=latest()
- $('#profile').innerHTML=`<span class="account-icon">${fox}</span>`+stack(state.user||c.name,state.user?'微软账号':c.demo?'试玩模式':'离线账号')+icon('chevron',16)
- $('#version').innerHTML=`<span class="instance-icon">${cube}</span>`+stack(v?v.title||'Minecraft '+v.base:'未选择实例',v?v.kind+(v.loader?' '+v.loader:'')+' · Java '+v.java:'在版本库中选择或安装')+icon('chevron',16)
+ $('#profile').innerHTML=`<span class="account-icon">${fox}</span>`+stack(state.user||c.name,state.user?'微软账号':c.demo?'试玩模式':'离线账号')+icon('arrow',16)
+ $('#version').innerHTML=`<span class="instance-icon">${cube}</span>`+stack(v?instanceTitle(v):next?'Minecraft '+next.id:'选择游戏版本',v?instanceDetail(v):next?'最新正式版 · 尚未安装':'前往版本库选择或安装')+icon('arrow',16)
  $('#profile').setAttribute('aria-label','管理账号 '+(state.user||c.name))
  $('#version').setAttribute('aria-label','管理当前实例'+(v?' '+(v.title||v.id):''))
- $('#game-summary').textContent=v?[v.base,v.kind,v.loader].filter(Boolean).join(' · '):next?'最新正式版 '+next.id:'选择一个游戏版本开始'
+ $('#version').popoverTargetElement=v&&$('#quick').showPopover?$('#quick'):null
  const play=$('#play')
  play.disabled=playing||busy
  play.dataset.act=v?'play':next?'latest':'down'
@@ -37,12 +39,23 @@ function drawHome(){
  <span>${Number(c.memory).toLocaleString('zh-CN')} MB</span>
  <span>${c.isolate||v?.source?'版本隔离':'共享目录'}</span>`
 }
+function quickVersions(){
+ const box=$('#quick')
+ if(!$('#version').popoverTargetElement)return show('library')
+ const anchor=$('#version').getBoundingClientRect()
+ box.style.left=anchor.left+'px'
+ box.style.bottom=(innerHeight-anchor.top+24)+'px'
+ box.innerHTML=state.local.map(v=>`<button data-act="select" data-key="${esc(v.id)}" aria-pressed="${v===selected()}">
+  ${cube}${stack(instanceTitle(v),instanceDetail(v))}${v===selected()?icon('check'):''}</button>`).join('')+
+  btn('library','管理版本','library')
+ requestAnimationFrame(()=>box.querySelector('[aria-pressed=true]')?.focus())
+}
 function library(){
- page.innerHTML=toolbar('版本库',packButton()+openBtn('root','打开游戏根目录')+btn('refresh','刷新','refresh','soft')+btn('down','安装版本','plus','primary'))+
+ page.innerHTML=toolbar('版本库',openBtn('root','打开游戏根目录')+btn('refresh','刷新','refresh','soft')+btn('down','安装版本','plus','primary'))+
  `<button type="button" class="pack-drop" data-act="packPreview">${icon('folder')}<span>拖入整合包或点击选择</span><small>.mrpack · .zip</small></button>`+
  `<div class="list">${state.local.map(v=>{
  const active=v===selected()
- return `<div class="row ${active?'current':''}">${cube}${stack(v.title||v.id,(v.title?'整合包 · '+v.base+' · ':'')+v.kind+(v.loader?' '+v.loader:'')+'  ·  Java '+v.java)}
+ return `<div class="row ${active?'current':''}">${cube}${stack(instanceTitle(v),(v.title?'整合包 · ':'')+instanceDetail(v)+'  ·  Java '+v.java)}
  ${active?'<span class="tag">当前版本</span>':''}
  ${!v.source&&(v.managed||v.id===(v.loader?'fabric-loader-'+v.loader+'-'+v.base:v.base))?btn('repair','修复','fix','soft',v.id):''}
  ${btn('select',active?'返回首页':'选择版本','',active?'':'soft',v.id)}</div>`
@@ -120,7 +133,7 @@ async function show(name=tab){
   if(active)link.setAttribute('aria-current','page')
   else link.removeAttribute('aria-current')
  }
- $('#location').textContent=navs[name]
+ document.body.classList.toggle('at-home',tab==='home')
  page.hidden=tab==='home';$('#home').hidden=!page.hidden
  drawHome()
  if(tab==='library')library()
@@ -178,6 +191,10 @@ async function run(op,data){
   if(op==='addMods')notify('模组及必需依赖已安装')
   if(op==='importPack')notify('已导入 '+selected().title)
   if(op==='install'||op==='login')notify(op==='install'?'安装完成，已选中 '+state.cfg.selected:'登录成功')
+ }catch(e){
+  if(op!=='importPack'||e.message.startsWith('已取消'))throw e
+  modal('整合包导入失败',`<div class="pack-error">${esc(e.message)}</div>
+   <div class="actions">${btn('dismiss','关闭','','soft')}${btn('importPack','重试','refresh','primary')}</div>`)
  }finally{
   busy=false;document.body.classList.remove('busy');progress(null);await show()
  }
@@ -215,8 +232,10 @@ async function click(act,key){
   return api(act)
  }
  if(busy)return
+ if(act!=='quickVersions')$('#quick').hidePopover?.()
  if(Object.hasOwn(navs,act))return show(act)
  switch(act){
+ case 'quickVersions':return quickVersions()
  case 'dismiss':return dialog.close()
  case 'profile':return profile()
  case 'offline':case 'ms':return profile(act==='ms')
@@ -240,6 +259,28 @@ async function click(act,key){
  }
 }
 async function submit(form){
+ if(form.id==='packKey'){
+  if(busy)return
+  const key=form.elements.key.value.trim()
+  if(!key)return
+  busy=true
+  const submit=form.querySelector('.primary')
+  submit.disabled=true;submit.textContent='正在验证密钥…'
+  try{
+   state=await api('sourceSettings',{key,autoMods:state.cfg.autoMods})
+  }catch(e){
+   form.elements.key.setCustomValidity(e.message)
+   form.elements.key.reportValidity()
+   form.elements.key.setCustomValidity('')
+   return
+  }finally{
+   busy=false;submit.disabled=false;submit.textContent='保存密钥并导入'
+  }
+  form.reset()
+  if(!dialog.open)return
+  dialog.close()
+  return run('importPack')
+ }
  const data=Object.fromEntries(new FormData(form))
  dialog.close()
  if(form.id==='searchMods')return findMods(data)
@@ -262,15 +303,13 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('submit',e=>{e.preventDefault();submit(e.target).catch(fail)})
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!dialog.open&&!busy&&!e.target.matches('input,select,textarea'))show('home').catch(fail)
+ if(e.key==='Escape'&&!dialog.open&&!busy&&!$('#quick').offsetHeight&&!e.target.matches('input,select,textarea'))show('home').catch(fail)
 })
 $('.drag').ondblclick=()=>api('zoom')
 $('#pine').innerHTML=tree
-$('nav').innerHTML=[['游戏',['home','library','down']],['管理',['mods','settings']]].map(([name,links])=>
- `<div class="nav-group"><span class="nav-label">${name}</span>${links.map(id=>btn(id,navs[id],id)).join('')}</div>`
-).join('')
+$('nav').innerHTML=Object.keys(navs).map(id=>btn(id,navs[id],id)).join('')
 $('#win').innerHTML=['min','zoom','close'].map((a,i)=>btn(a,'',a,'','',['最小化','最大化或还原','关闭'][i])).join('')
-$('#shortcuts').innerHTML=openBtn('game','打开游戏目录')+openBtn('log','查看启动日志','','log')
+$('#shortcuts').innerHTML=openBtn('game','打开游戏目录')+openBtn('log','查看启动日志','','log')+btn('theme','','palette','soft','','个性化')
 async function poll(){
  try{
   const status=await api('status')

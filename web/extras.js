@@ -25,10 +25,14 @@ function modInstallPreview(result,key){
 }
 
 function packPreview(result){
- const detail=result.local?'使用当前选中的游戏版本和加载器。':'将按清单下载所需游戏、加载器和模组。'
+ const detail=result.curseFiles?`CurseForge · 将按清单检查并下载 ${result.curseFiles} 个必需文件，自动安装对应游戏和加载器。`:result.local?'使用当前选中的游戏版本和加载器。':'将按清单下载所需游戏、加载器和模组。'
+ const needKey=result.curseFiles&&!state.hasCF
  modal('导入整合包',`<div class="row packInfo">${cube}${stack(result.name,'Minecraft '+result.base+' · '+humanKind(result.kind)+' '+(result.loader||''))}</div>
   <p class="dialogText">${detail}将创建独立实例，共 ${result.count} 个文件。模组与脚本可运行代码，请仅导入可信的整合包。</p>
-  <div class="actions">${btn('dismiss','取消','','soft')}${btn('importPack',result.local?'确认导入':'下载并导入','library','primary')}</div>`)
+  ${needKey?`<form id="packKey"><label class="field">CurseForge API 密钥<input type="password" autocomplete="off" name="key" required minlength="8" maxlength="256"></label>
+   <small>清单只提供文件编号，查询下载地址需要密钥。验证后由 Windows 加密保存在本机。</small>
+   <div class="actions">${btn('dismiss','取消','','soft')}<button class="primary">保存密钥并导入</button></div></form>`:
+   `<div class="actions">${btn('dismiss','取消','','soft')}${btn('importPack',result.local?'确认导入':'下载并导入','library','primary')}</div>`}`)
 }
 function beginPackDrop(){
  if(tab!=='library'||dialog.open||busy||playing)return false
@@ -114,7 +118,7 @@ async function extras(act,key){
  case 'packPreview':case 'modPreview':return previewContent(act,key)
  case 'addMods':panel='local';dialog.close();return run(act)
  case 'importPack':dialog.close();return run(act)
- case 'theme':return themes()
+ case 'theme':if(tab!=='settings')await show('settings');return themes()
  case 'color':$('#theme').color.value=key;return $('#theme').oninput()
  case 'pickImage':
   state=await api('pickImage')

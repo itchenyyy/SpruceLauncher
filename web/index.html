@@ -12,43 +12,29 @@
 <script src="app.js" defer></script>
 </head>
 <body>
-<aside class="sidebar">
-  <div class="brand">
-    <span id="pine" aria-hidden="true"></span>
-    <span><strong>云杉启动器</strong><small>Spruce Launcher</small></span>
-  </div>
-  <nav aria-label="主导航"></nav>
-  <div class="sidebar-bottom"><span id="appVersion"></span></div>
-</aside>
 <header>
   <div class="pywebview-drag-region drag"></div>
-  <span id="location" aria-hidden="true"></span>
+  <div class="brand"><span id="pine" aria-hidden="true"></span>云杉启动器</div>
+  <nav aria-label="主导航"></nav>
+  <button type="button" id="profile" data-act="profile"></button>
   <div id="win" role="group" aria-label="窗口控制"></div>
 </header>
 <main>
-  <section id="home">
-    <section class="hero" aria-labelledby="game-title">
-      <div class="hero-content">
-        <h1 id="game-title">Minecraft</h1>
-        <p class="edition">Java 版</p>
-        <p id="game-summary"></p>
-        <button type="button" class="primary" id="play"></button>
-      </div>
-    </section>
-    <div class="home-cards">
-      <section class="home-card" aria-labelledby="version-label">
-        <div class="line"><h2 id="version-label">当前实例</h2><div id="shortcuts" class="inline"></div></div>
-        <button type="button" id="version" data-act="library"></button>
-      </section>
-      <section class="home-card" aria-labelledby="profile-label">
-        <div class="line"><h2 id="profile-label">玩家账号</h2></div>
-        <button type="button" id="profile" data-act="profile"></button>
-      </section>
+  <section id="home" aria-labelledby="game-title">
+    <div class="hero">
+      <h1 id="game-title">Minecraft</h1>
+      <p class="edition" lang="en">Java Edition</p>
+    </div>
+    <div class="launch-bar">
+      <button type="button" id="version" data-act="quickVersions" aria-haspopup="dialog"></button>
+      <div id="quick" popover role="dialog" aria-label="切换游戏版本"></div>
+      <div id="shortcuts" class="inline"></div>
+      <button type="button" class="primary" id="play"></button>
     </div>
   </section>
   <section id="page" hidden></section>
 </main>
-<footer><span id="env"></span></footer>
+<footer><span id="env"></span><span id="appVersion"></span></footer>
 <div id="progress" hidden>
   <div class="line"><strong id="progress-label" role="status"></strong><span id="progress-count"></span>
     <button type="button" class="soft" data-act="cancel">取消</button>

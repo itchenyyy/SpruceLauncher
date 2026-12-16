@@ -177,7 +177,8 @@ class Launcher:
             self.pending_pack = (self._root, plan)
             return dict(name=plan["name"], base=plan["base"], kind=plan["kind"],
                         local=bool(plan["target"]),
-                        loader=plan["loader"], count=len(plan["files"])+len(plan["copies"]))
+                        loader=plan["loader"], curseFiles=len(plan["pins"]),
+                        count=len(plan["files"])+len(plan["copies"])+len(plan["pins"]))
         if op == "modPreview":
             job.report("正在检查模组依赖")
             self.pending_mod = None
@@ -209,6 +210,13 @@ class Launcher:
             if not self.pending_pack or self.pending_pack[0] != self._root:
                 raise ValueError("请重新选择整合包")
             plan = self.pending_pack[1]
+            if plan["path"].stat().st_mtime_ns != plan["stamp"]:
+                raise ValueError("整合包已更改，请重新选择")
+            if plan["pins"]:
+                client = curseforge.CurseForge(curseforge.get_key(self.home))
+                files = client.pack_files(job, plan["pins"])
+                plan = dict(plan, files=files)
+                job.check()
             source = plan["target"] or self._install(job, plan["base"], plan["kind"], plan["loader"])
             name = content.import_pack(job, plan, source)
             self.pending_pack = None

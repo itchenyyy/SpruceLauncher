@@ -72,11 +72,15 @@ class CurseForge:
         self.key = key
 
     def get(self, route, **params):
+        return self._request(route, params=params)
+
+    def _request(self, route, *, params=None, body=None):
         if not self.key:
             raise ValueError("请先配置 CurseForge API 密钥")
         try:
-            res = session().get("https://api.curseforge.com/v1/" + route, params=params,
-                                headers={"x-api-key": self.key}, allow_redirects=False, timeout=(5, 15))
+            res = session().request("POST" if body is not None else "GET",
+                                    "https://api.curseforge.com/v1/" + route, params=params, json=body,
+                                    headers={"x-api-key": self.key}, allow_redirects=False, timeout=(5, 15))
             if res.status_code in (401,403):
                 raise ValueError("CurseForge 密钥无效或未授权")
             if res.status_code != 200:
@@ -84,6 +88,55 @@ class CurseForge:
             return res.json()
         except requests.RequestException:
             raise ValueError("CurseForge 连接失败，请稍后再试") from None
+
+    def pack_files(self, job, pins):
+        # Resolve the exact files in the manifest, without adding newer dependencies.
+        if not self.key:
+            raise ValueError("请在「模组 → 来源与更新」配置 CurseForge API 密钥")
+        ids = list(pins)
+        files, seen, missing = {}, set(), []
+        folders = {6: ("mods", ".jar"), 12: ("resourcepacks", ".zip"), 6552: ("shaderpacks", ".zip")}
+        for offset in range(0, len(ids), 50):
+            batch = ids[offset:offset + 50]
+            job.check()
+            job.report("检查 CurseForge 项目与文件版本", offset, len(ids))
+            projects = self._request("mods", body={"modIds": list(dict.fromkeys(pins[i] for i in batch))})
+            mods = {m["id"]: m for m in projects["data"]}
+            job.check()
+            response = self._request("mods/files", body={"fileIds": batch})
+            items = {f["id"]: f for f in response["data"]}
+            for fid in batch:
+                pid = pins[fid]
+                mod, item = mods.get(pid, {}), items.get(fid, {})
+                folder, suffix = folders.get(mod.get("classId"), (None, None))
+                label = f'{mod.get("name", "项目")} ({pid}/{fid})'
+                if not folder or mod.get("gameId") != 432 or not mod.get("isAvailable", True):
+                    missing.append(label + " 项目不可用或类型不支持")
+                    continue
+                if item.get("modId") != pid or not item.get("isAvailable", True):
+                    missing.append(label + " 指定文件不可用")
+                    continue
+                url = item.get("downloadUrl") or ""
+                u = urlsplit(url)
+                if (mod.get("allowModDistribution") is False or u.scheme != "https"
+                        or not u.netloc.endswith((".forgecdn.net", ".curseforge.com")) or u.username is not None):
+                    missing.append(label + " 无第三方下载授权或链接")
+                    continue
+                sha = next((h["value"] for h in item.get("hashes", []) if h["algo"] == 1), "")
+                if not re.fullmatch(r"[a-fA-F0-9]{40}", sha):
+                    missing.append(label + " 缺少 SHA-1")
+                    continue
+                name = safe_path(item["fileName"])
+                rel = folder + "/" + name
+                if "/" in name or not name.lower().endswith(suffix) or rel.casefold() in seen:
+                    raise ValueError("文件名不安全、类型错误或重名 · " + label)
+                seen.add(rel.casefold())
+                files[rel] = dict(url=url, sha1=sha.lower())
+            job.report("检查 CurseForge 项目与文件版本", offset + len(batch), len(ids))
+        if missing:
+            raise ValueError(f"无法获取 {len(missing)} 个必需文件，已停止导入。\n"
+                             + "\n".join(missing))
+        return files
 
     def search(self, query, offset, size, game, loader, category, sort):
         if offset >= 10000:

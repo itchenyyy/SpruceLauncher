@@ -14,8 +14,10 @@ from installer import Installer, checked, save
 API = "https://api.modrinth.com/v2/"
 ROOTS = {"mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "kubejs",
          "scripts", "datapacks", "patchouli_books", "global_packs", "saves", "journeymap",
-         "fancymenu", "resources", "schematics", "local", "emi", "xaeroworldmap", "xaerominimap"}
-SINGLES = {"options.txt", "servers.dat", "optionsof.txt", "optionsshaders.txt", "icon.png"}
+         "fancymenu", "resources", "schematics", "local", "emi", "xaeroworldmap", "xaerominimap",
+         "hotai", "minemenu"}
+SINGLES = {"options.txt", "servers.dat", "optionsof.txt", "optionsshaders.txt", "icon.png",
+           "trashslotsavestate.json"}
 
 
 def mod_context(info):
@@ -215,12 +217,42 @@ def pack_entry(path):
     return path
 
 
+def curseforge_manifest(manifest):
+    if manifest.get("manifestType") != "minecraftModpack" or manifest.get("manifestVersion") != 1:
+        raise ValueError("仅支持 CurseForge Minecraft 整合包清单版本 1")
+    minecraft = manifest["minecraft"]
+    base = minecraft["version"]
+    loaders = minecraft["modLoaders"]
+    primary = [item for item in loaders if item.get("primary") is True]
+    if not primary and len(loaders) == 1:
+        primary = loaders
+    if len(primary) != 1 or not re.fullmatch(r"[\w.+-]+", base):
+        raise ValueError("CurseForge 清单缺少有效的游戏版本或主加载器")
+    match = re.fullmatch(r"(forge|neoforge|fabric)-([a-zA-Z0-9][a-zA-Z0-9.+_-]*)", primary[0]["id"])
+    if not match:
+        raise ValueError("CurseForge 整合包仅支持 Forge、NeoForge 和 Fabric")
+    entries = manifest["files"]
+    if not isinstance(entries, list) or len(entries) > 3000:
+        raise ValueError("CurseForge 文件列表无效或下载文件过多")
+    pins = {}
+    for entry in entries:
+        if entry.get("required") is False:
+            continue
+        pid, fid = entry["projectID"], entry["fileID"]
+        if any(type(i) is not int or not 0 < i <= 2147483647 for i in (pid, fid)):
+            raise ValueError("CurseForge 项目或文件编号无效")
+        if pins.setdefault(fid, pid) != pid:
+            raise ValueError("CurseForge 文件编号与项目编号冲突")
+    prefix = safe_path(manifest.get("overrides", "overrides").rstrip("/")) + "/"
+    return base, *match.groups(), pins, prefix
+
+
 def inspect_pack(path, current):
     with zipfile.ZipFile(path) as z:
         if len(z.infolist()) > 30000 or sum(f.file_size for f in z.infolist()) > 4 * 1024**3:
             raise ValueError("整合包解压后超过 4 GB 或文件过多")
         names = {safe_path(f.filename): f for f in z.infolist() if not f.is_dir()}
-        files, copies = {}, {}
+        files, copies, pins = {}, {}, {}
         key = "modrinth.index.json"
         if key in names:
             if names[key].file_size > 16 * 1024**2:
@@ -250,9 +282,14 @@ def inspect_pack(path, current):
             name = idx["name"]
             prefixes = ["overrides/", "client-overrides/"]
             target = None
+        elif "manifest.json" in names:
+            manifest = names["manifest.json"]
+            if manifest.file_size > 16 * 1024**2:
+                raise ValueError("清单过大")
+            idx = json.loads(z.read(manifest))
+            base, kind, version, pins, prefix = curseforge_manifest(idx)
+            name, prefixes, target = idx["name"], [prefix], None
         else:
-            if "manifest.json" in names:
-                raise ValueError("不支持仅引用 CurseForge 文件编号的包，请选择 .mrpack 或包含实际模组文件的 ZIP")
             if not current:
                 raise ValueError("本地 ZIP 需要先在版本库选择对应的游戏和加载器")
             base, kind, version = current["base"], current["kind"], current["loader"]
@@ -265,17 +302,19 @@ def inspect_pack(path, current):
             for key, f in names.items():
                 if key.startswith(prefix) and (rel := pack_entry(key[len(prefix):])):
                     copies[rel] = f.filename
-        if not copies and not files:
+        if not copies and not files and not pins:
             raise ValueError("整合包没有可导入的客户端文件")
         if not target and any(k.lower().startswith("mods/") for k in (*copies, *files)) and kind == "original":
             raise ValueError("整合包未指定模组加载器")
         if target and kind == "原版" and any(k.lower().startswith("mods/") for k in copies):
             raise ValueError("请先选择对应的模组加载器再导入 ZIP")
         return dict(path=path, name=str(name)[:80], base=base, kind=kind, loader=version,
-                    target=target, files=files, copies=copies, stamp=path.stat().st_mtime_ns)
+                    target=target, files=files, pins=pins, copies=copies, stamp=path.stat().st_mtime_ns)
 
 
 def import_pack(job, plan, source):
+    if plan["pins"] and len(plan["files"]) != len(plan["pins"]):
+        raise ValueError("CurseForge 必需文件尚未解析完成")
     if plan["path"].stat().st_mtime_ns != plan["stamp"]:
         raise ValueError("整合包已更改，请重新选择")
     versions = job.root / "versions"
