@@ -34,17 +34,16 @@ function drawHome(){
  play.disabled=playing||busy
  play.dataset.act=v?'play':next?'latest':'down'
  play.innerHTML=icon(playing?'check':v?'play':'down',19)+(playing?'游戏运行中':v?'启动游戏':next?'安装游戏':'下载游戏')
- const java=state.java[c.java]||v?.java
- $('#env').innerHTML=`<span>${icon('cpu',14)}${java?'Java '+java:'Java 自动匹配'}</span>
- <span>${Number(c.memory).toLocaleString('zh-CN')} MB</span>
- <span>${c.isolate||v?.source?'版本隔离':'共享目录'}</span>`
 }
+function alignVersions(){
+ const anchor=$('#version').getBoundingClientRect()
+ Object.assign($('#quick').style,{left:anchor.left+'px',width:anchor.width+'px',bottom:(innerHeight-anchor.top+8)+'px'})
+}
+window.addEventListener('resize',()=>{if($('#quick').offsetHeight)alignVersions()})
 function quickVersions(){
  const box=$('#quick')
  if(!$('#version').popoverTargetElement)return show('library')
- const anchor=$('#version').getBoundingClientRect()
- box.style.left=anchor.left+'px'
- box.style.bottom=(innerHeight-anchor.top+24)+'px'
+ alignVersions()
  box.innerHTML=state.local.map(v=>`<button data-act="select" data-key="${esc(v.id)}" aria-pressed="${v===selected()}">
   ${cube}${stack(instanceTitle(v),instanceDetail(v))}${v===selected()?icon('check'):''}</button>`).join('')+
   btn('library','管理版本','library')
@@ -345,7 +344,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{e.preventDefault();submit(e.target).catch(fail)})
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('#transfer-details').hidden){toggleTransfers(false);return}
- if(e.key==='Escape'&&!dialog.open&&!busy&&!$('#quick').offsetHeight&&!e.target.matches('input,select,textarea'))show('home').catch(fail)
+ if(e.key==='Escape'&&!dialog.open&&!busy&&!$('#quick').offsetHeight&&!e.target.closest('input,select,textarea'))show('home').catch(fail)
 })
 $('.drag').ondblclick=()=>api('zoom')
 $('#pine').innerHTML=tree
@@ -362,7 +361,6 @@ async function poll(){
 }
 async function init(){
  state=await api('scan')
- $('#appVersion').textContent='v'+state.appVersion
  await background()
  await show()
  getCatalog()

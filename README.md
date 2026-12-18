@@ -1,4 +1,4 @@
-# 云杉启动器 · Spruce Launcher 0.7.0
+# 云杉启动器 · Spruce Launcher 0.7.1
 
 面向 Windows x64 的非官方 Minecraft Java 版启动器。项目使用 Python、pywebview、Edge WebView2 和 minecraft-launcher-lib。启动器与 Mojang、Microsoft、PCL2 均无隶属关系。
 
@@ -6,7 +6,7 @@
 
 ![云杉启动器首页](preview.png)
 
-v0.7.0 新增下载详情和「整合包」页面。下载时点击「详情」可查看各文件的实时速度、进度和重试状态。打开「整合包」即可找到《山居》并安装或切换版本。
+v0.7.1 移除了底部状态栏，统一了下拉菜单与选择框的宽度、圆角和边框。Java、内存、版本隔离和启动器版本信息仍可在「设置」中查看。
 
 ## 第一次使用
 
