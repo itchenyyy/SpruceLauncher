@@ -1,6 +1,6 @@
 const $=q=>document.querySelector(q)
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const navs={home:'首页',library:'版本库',down:'下载',mods:'模组',settings:'设置'}
+const navs={home:'首页',library:'版本库',down:'下载',packs:'整合包',mods:'模组',settings:'设置'}
 const dialog=$('dialog'), page=$('#page')
 let state, catalog=[], tab='home', filter='release', query='', busy=false, playing=false, toastTimer, loading=false, loadError=''
 const selected=()=>state.local.find(v=>v.id===state.cfg.selected)
@@ -138,6 +138,7 @@ async function show(name=tab){
  drawHome()
  if(tab==='library')library()
  if(tab==='down')downloads()
+ if(tab==='packs')await featuredPacks()
  if(tab==='settings')settings()
  if(tab==='mods')await mods()
 }
@@ -168,22 +169,61 @@ function confirmInstall(base,v){
  }
 }
 
+function byteSize(n){
+ const units=['B','KB','MB','GB','TB']
+ let i=0
+ while(n>=1024&&i<units.length-1){n/=1024;i++}
+ return n.toFixed(i===0?0:n<10?2:1)+' '+units[i]
+}
+function toggleTransfers(open){
+ $('#transfer-details').hidden=!open
+ const button=$('[data-act=transferDetails]')
+ button.setAttribute('aria-expanded',String(open))
+ button.textContent=open?'收起':'详情'
+}
+function drawTransfers(net){
+ const {active,recent,received,speed}=net
+ const first=active[0]
+ $('#transfer-speed').textContent=byteSize(speed)+'/s'
+ $('#transfer-current').textContent=first?
+  (active.length>1?active.length+' 个文件并行 · ':'')+first.name:
+  recent.length?'最近完成 · '+recent[0].name:'等待下载'
+ $('#transfer-total').textContent='本次已接收 '+byteSize(received)
+ const row=(file,done=false)=>{
+  const amount=byteSize(file.received)+(file.size?' / '+byteSize(file.size):'')
+  const pct=file.size?Math.min(100,Math.floor(100*file.received/file.size)):null
+  return `<div class="transfer-row"><div class="line">
+   <strong title="${esc(file.name)}">${esc(file.name)}</strong><small>${done?'已完成':file.state==='下载中'?byteSize(file.speed)+'/s':esc(file.state)} · ${amount}${pct===null?'':' · '+pct+'%'}</small></div>
+   ${done?'':`<progress aria-label="${esc(file.name)}" max="100" ${pct===null?'':'value="'+pct+'"'}></progress>`}</div>`
+ }
+ const list=$('.transfer-list')
+ const html=(active.length?active.map(f=>row(f)).join(''):'<p>当前没有正在传输的文件</p>')+
+  (recent.length?'<h3>最近完成</h3>'+recent.map(f=>row(f,true)).join(''):'')
+ if(list.transferHTML!==html){
+  list.innerHTML=html
+  list.transferHTML=html
+ }
+}
 function progress(task){
  const box=$('#progress')
  box.hidden=!task
+ $('#network-summary').hidden=$('[data-act=transferDetails]').hidden=!task?.network
+ if(task?.network)drawTransfers(task.network)
+ else toggleTransfers(false)
  if(!task)return
  const label=$('#progress-label'),bar=box.querySelector('progress')
  if(label.textContent!==task.stage)label.textContent=task.stage
- $('#progress-count').textContent=task.total?task.n+' / '+task.total:''
+ $('#progress-count').textContent=task.total?(task.stage==='正在下载启动器更新'?
+  Math.floor(task.n*100/task.total)+'%':task.n+' / '+task.total):''
  if(task.total){bar.max=task.total;bar.value=task.n}
  else bar.removeAttribute('value')
 }
 async function run(op,data){
  if(busy)return
  busy=true;document.body.classList.add('busy');drawHome()
- if(op==='install'||op==='importPack'||op==='applyLauncherUpdate'){
-  await show('home')
-  progress({stage:op==='applyLauncherUpdate'?'正在连接 GitHub':'准备安装'})
+ if(['install','importPack','applyLauncherUpdate','addMods'].includes(op)){
+  if(op!=='addMods')await show('home')
+  progress({stage:op==='applyLauncherUpdate'?'正在连接 GitHub':'准备安装',network:{active:[],recent:[],received:0,speed:0}})
  }
  try{
   state=await api(op,data)
@@ -226,6 +266,7 @@ async function checkLauncherUpdate(manual){
  finally{checkingLauncherUpdate=false}
 }
 async function click(act,key){
+ if(act==='transferDetails')return toggleTransfers($('#transfer-details').hidden)
  if(['close','min','zoom','cancel'].includes(act)){
   if(act==='cancel')notify('正在取消任务…')
   if(act==='close'&&busy&&!confirm('退出启动器并中断当前任务？'))return
@@ -303,6 +344,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('submit',e=>{e.preventDefault();submit(e.target).catch(fail)})
 document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!$('#transfer-details').hidden){toggleTransfers(false);return}
  if(e.key==='Escape'&&!dialog.open&&!busy&&!$('#quick').offsetHeight&&!e.target.matches('input,select,textarea'))show('home').catch(fail)
 })
 $('.drag').ondblclick=()=>api('zoom')

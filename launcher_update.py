@@ -16,6 +16,7 @@ import winreg
 import requests
 
 from installer import Cancelled
+from transfers import Transfers
 
 VERSION = Path(__file__).with_name("version.txt").read_text(encoding="utf-8-sig").strip()
 REPO = "itchenyyy/SpruceLauncher-Releases"
@@ -107,7 +108,13 @@ def github_file(url, headers=None, accepted=(200,), get=None):
     raise ValueError("GitHub 下载重定向次数过多")
 
 
-def download(update, dest, report, stop):
+def download(update, dest, report, stop, transfers=None):
+    transfers = transfers or Transfers()
+    with transfers.file(update["name"], update["size"]) as item:
+        _download(update, dest, report, stop, transfers, item)
+
+
+def _download(update, dest, report, stop, transfers, item):
     checksum = hashlib.sha256()
     total = 0
     size = update["size"]
@@ -131,7 +138,7 @@ def download(update, dest, report, stop):
                         end = size - 1
                     if response.url:
                         download_url = str(response.url)
-                    for chunk in response.iter_content(chunk_size=256 * 1024):
+                    for chunk in response.iter_content(chunk_size=32 * 1024):
                         if stop.is_set():
                             raise Cancelled()
                         total += len(chunk)
@@ -139,7 +146,8 @@ def download(update, dest, report, stop):
                             raise ValueError("更新文件大小不匹配")
                         checksum.update(chunk)
                         stream.write(chunk)
-                        report("正在下载启动器更新", total // 1024, (size + 1023) // 1024)
+                        transfers.add(item, len(chunk))
+                        report("正在下载启动器更新", total, size)
                     if total != end + 1:
                         raise requests.ConnectionError("Incomplete release asset")
                 retries = 0
@@ -148,13 +156,15 @@ def download(update, dest, report, stop):
                 if retries == 4:
                     raise ValueError("GitHub 下载中断，请检查网络后重试") from None
                 download_url = update["url"]
+                transfers.change(item, state=f"等待续传 {retries}/3")
                 if stop.wait(retries):
                     raise Cancelled()
+    transfers.change(item, state="校验中")
     if checksum.hexdigest() != update["sha"]:
         raise ValueError("更新文件 SHA-256 校验失败，请重新下载")
 
 
-def prepare(update, target, home, report, stop):
+def prepare(update, target, home, report, stop, transfers=None):
     root = home / "launcher-updates"
     root.mkdir(parents=True, exist_ok=True)
     for old in root.glob("update-*"):
@@ -166,7 +176,7 @@ def prepare(update, target, home, report, stop):
     stage = Path(mkdtemp(prefix="update-", dir=root))
     try:
         payload = stage / update["name"]
-        download(update, payload, report, stop)
+        download(update, payload, report, stop, transfers)
         if stop.is_set():
             raise Cancelled()
         helper = stage / "apply.exe"

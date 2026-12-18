@@ -58,7 +58,7 @@ class CursePackTests(unittest.TestCase):
             calls = http.return_value.request.call_args_list
             self.assertEqual([c.kwargs["json"] for c in calls], [{"modIds": [11]}, {"fileIds": [22]}])
             self.assertTrue(all(c.args[0] == "POST" and not c.kwargs["allow_redirects"] for c in calls))
-            fetch.assert_called_once_with(self.file["downloadUrl"], self.file["hashes"][0]["value"])
+            fetch.assert_called_once_with(self.file["downloadUrl"], self.file["hashes"][0]["value"], label="demo.jar")
         self.assertEqual(self.app._install.call_args.args[1:], ("1.20.1", "forge", "47.4.6"))
         folder = self.app._dir(result["cfg"]["selected"])
         self.assertEqual((folder / "mods/demo.jar").read_bytes(), b"file")

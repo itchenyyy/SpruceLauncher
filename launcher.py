@@ -1,12 +1,14 @@
 """Windows desktop entry point for Spruce Launcher."""
 import os
 import json
+import hashlib
 import zipfile
 import sys
 import base64
 import content
 import loaders
 import launcher_update
+from transfers import Transfers
 import curseforge
 import market
 import updates
@@ -63,7 +65,8 @@ def versions(root):
             source = pack["source"]
             if source in result and "source" not in result[source]:
                 name = marker.parent.name
-                result[name] = dict(result[source], id=name, source=source, title=pack["title"])
+                result[name] = dict(result[source], id=name, source=source, title=pack["title"],
+                                    featured=pack.get("featured"))
         except (OSError, ValueError, TypeError, KeyError):
             continue
     return result
@@ -82,6 +85,7 @@ class Launcher:
                 self.settings.replace(self.settings.with_suffix(".invalid.json"))
         self.account = None
         self.task = None
+        self.transfers = None
         self.game = None
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -91,6 +95,7 @@ class Launcher:
         self.zoomed = False
         self.log = home / "launch.log"
         self.pending_pack = self.pending_mod = None
+        self.pack_paths = {}
         self.update_items = {}
         self.launcher_release = None
         self.can_update = bool(getattr(sys, "frozen", False))
@@ -122,11 +127,11 @@ class Launcher:
     def _report(self, stage, n=0, total=0):
         self.task = dict(stage=stage, n=n, total=total)
 
-    def _catalog(self, refresh=False):
+    def _catalog(self, refresh=False, job=None):
         if not refresh and not self.cache.exists():
             return []
         if refresh:
-            data = Installer(self._root, self._report, threading.Event()).load(MANIFEST)
+            data = (job or Installer(self._root, self._report, threading.Event())).load(MANIFEST)
             save(self.cache, data)
         else:
             data = read(self.cache)
@@ -138,7 +143,7 @@ class Launcher:
 
     def _install(self, job, base, kind="original", loader=None):
         if not self.catalog:
-            self._catalog(True)
+            self._catalog(True, job)
         if base not in self.catalog:
             raise ValueError("版本不在下载清单中，请刷新后再试")
         if kind not in ("original", "fabric", "forge", "neoforge"):
@@ -152,13 +157,27 @@ class Launcher:
         return name
 
     def _content(self, op, data):
-        job = Installer(self._root, self._report, self.stop)
+        job = Installer(self._root, self._report, self.stop, self.transfers)
         selected = self.cfg["selected"]
         info = self.local.get(selected)
-        if op == "packPreview":
+        if op == "featuredPacks":
+            roots = [WEB.parent / "packs", self.home / "featured"]
+            local = Path(sys.executable).parent if getattr(sys, "frozen", False) else WEB.parent
+            roots.append(local / "山居")
+            rows, skipped = content.featured_packs(roots)
+            self.pack_paths = {row["key"]: row.pop("path") for row in rows}
+            return dict(rows=rows, skipped=skipped)
+        if op in ("packPreview", "featuredPreview"):
             self.pending_pack = None
             # Only native drops supply a Path. Never accept a path string from JS.
-            if isinstance(data, Path):
+            if op == "featuredPreview":
+                path = self.pack_paths.get(data)
+                if not path or not path.is_file():
+                    raise ValueError("整合包已移动，请刷新列表")
+                with path.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != data:
+                        raise ValueError("整合包已更改，请刷新列表")
+            elif isinstance(data, Path):
                 path = data
             else:
                 picked = window.create_file_dialog(webview.FileDialog.OPEN,
@@ -174,6 +193,8 @@ class Launcher:
                 raise ValueError("整合包损坏或下载不完整，请重新下载") from None
             except (KeyError, TypeError, AttributeError, json.JSONDecodeError):
                 raise ValueError("整合包清单格式不正确，请检查文件") from None
+            if op == "featuredPreview":
+                plan["featured"] = data
             self.pending_pack = (self._root, plan)
             return dict(name=plan["name"], base=plan["base"], kind=plan["kind"],
                         local=bool(plan["target"]),
@@ -325,25 +346,31 @@ class Launcher:
             if self.game and self.game.poll() is None:
                 raise ValueError("请退出 Minecraft 后再更新启动器")
             self.stop.clear()
+            self.transfers = Transfers()
             self._report("正在连接 GitHub")
             try:
                 launcher_update.prepare(self.launcher_release, Path(sys.executable), self.home,
-                                        self._report, self.stop)
+                                        self._report, self.stop, self.transfers)
                 window.destroy()
             finally:
                 self.task = None
+                self.transfers = None
         elif op == "sourceSettings":
             if data.get("clear"):
                 curseforge.save_key(self.home, "")
             elif data.get("key"):
                 curseforge.save_key(self.home, data["key"].strip())
             self._configure(dict(autoMods=data["autoMods"]))
-        elif op in ("install", "modPreview", "addMods", "packPreview", "importPack"):
+        elif op in ("install", "modPreview", "addMods", "packPreview", "importPack", "featuredPacks", "featuredPreview"):
             self.stop.clear()
+            if op in ("install", "addMods", "importPack", "modPreview"):
+                self.transfers = Transfers()
+                self._report("准备下载")
             try:
                 return self._content(op, data)
             finally:
                 self.task = None
+                self.transfers = None
         elif op == "wallpaper":
             if self.cfg["wallpaper"]:
                 image = self.home / "background"
@@ -413,12 +440,17 @@ class Launcher:
                 code = self.game.poll() if self.game is not None else None
                 if code is not None:
                     self.game = None
-                value = dict(task=self.task, playing=self.game is not None, exit=code)
+                task, transfers = self.task, self.transfers
+                if task and transfers:
+                    task = dict(task, network=transfers.snapshot())
+                value = dict(task=task, playing=self.game is not None, exit=code)
             elif op == "cancel":
                 self.stop.set()
                 value = True
             elif op == "catalog":
                 value = self._catalog(data)
+            elif op == "syncFeatured":
+                value = content.sync_featured(self.home / "featured", WEB.parent / "packs")
             elif op == "checkLauncherUpdate":
                 self.launcher_release = launcher_update.check_latest(
                     self.can_update and launcher_update.is_installed(Path(sys.executable)),

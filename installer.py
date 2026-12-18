@@ -11,6 +11,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import requests
+from urllib.parse import unquote, urlsplit
+from transfers import Transfers
 from minecraft_launcher_lib._helper import get_library_path, parse_rule_list
 from minecraft_launcher_lib.natives import get_natives
 from minecraft_launcher_lib.runtime import _JVM_MANIFEST_URL
@@ -95,33 +97,45 @@ def find_java(root):
 
 
 class Installer:
-    def __init__(self, root, report, stop):
+    def __init__(self, root, report, stop, transfers=None):
         self.root = root
         self.report = report
         self.stop = stop
+        self.transfers = transfers or Transfers()
 
     def check(self):
         if self.stop.is_set():
             raise Cancelled()
 
-    def fetch(self, url, sha1=None):
+    def fetch(self, url, sha1=None, *, label=None):
         if not url.startswith("https://"):
             raise ValueError("下载地址需要 HTTPS")
+        name = label or unquote(urlsplit(url).path.rsplit("/", 1)[-1]) or "版本信息"
+        with self.transfers.file(name) as item:
+            return self._fetch(url, sha1, item)
+
+    def _fetch(self, url, sha1, item):
         for retry in range(3):
             self.check()
             try:
                 with session().get(url, stream=True, timeout=(7, 22)) as resp:
                     resp.raise_for_status()
                     data = bytearray()
-                    for chunk in resp.iter_content(128 * 1024):
+                    length = resp.headers.get("Content-Length", "")
+                    size = int(length) if length.isdigit() and not resp.headers.get("Content-Encoding") else None
+                    self.transfers.change(item, size=size, received=0, state="下载中")
+                    for chunk in resp.iter_content(32 * 1024):
                         self.check()
                         data.extend(chunk)
+                        self.transfers.add(item, len(chunk))
+                self.transfers.change(item, state="校验中")
                 if sha1 and hashlib.sha1(data).hexdigest() != sha1:
                     raise ValueError("文件校验失败")
                 return data
             except (ValueError, requests.RequestException) as e:
                 if retry == 2:
                     raise RuntimeError(f"下载失败，请检查网络后重试 · {url} · {e}") from e
+                self.transfers.change(item, state=f"等待重试 {retry + 1}/2")
                 self.stop.wait(0.6 + retry)
 
     def load(self, url, sha1=None):
@@ -138,7 +152,7 @@ class Installer:
         urls = [spec["url"], *spec.get("mirrors", [])]
         for index, url in enumerate(urls):
             try:
-                data = self.fetch(url, sha)
+                data = self.fetch(url, sha, label=spec.get("display") or Path(relative).name)
             except RuntimeError:
                 if index == len(urls) - 1:
                     raise
@@ -229,11 +243,11 @@ class Installer:
         idx_path = f"assets/indexes/{index['id']}.json"
         self.download(idx_path, index)
         assets = {}
-        for item in read(self.root / idx_path)["objects"].values():
+        for display, item in read(self.root / idx_path)["objects"].items():
             key = item["hash"]
             path = key[:2] + "/" + key
             assets["assets/objects/" + path] = {
-                "url": "https://resources.download.minecraft.net/" + path, "sha1": key}
+                "url": "https://resources.download.minecraft.net/" + path, "sha1": key, "display": display}
         self.batch("安装游戏资源", assets)
         java = meta.get("javaVersion")
         if java and java["majorVersion"] not in javas.values():

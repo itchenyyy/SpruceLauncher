@@ -6,10 +6,11 @@ import re
 import tempfile
 import uuid
 import zipfile
+import requests
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from installer import Installer, checked, save
+from installer import Installer, atomic, checked, save
 
 API = "https://api.modrinth.com/v2/"
 ROOTS = {"mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "kubejs",
@@ -159,7 +160,7 @@ def add_mods(job, folder, files, replacing=None):
         if status == "download":
             new[name] = spec
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        Installer(Path(tmp), job.report, job.stop).batch("下载模组与依赖", new)
+        Installer(Path(tmp), job.report, job.stop, job.transfers).batch("下载模组与依赖", new)
         ids = {}
         for path in list(folder.glob("*.jar")) + [Path(tmp) / n for n in new]:
             job.check()
@@ -253,6 +254,7 @@ def inspect_pack(path, current):
             raise ValueError("整合包解压后超过 4 GB 或文件过多")
         names = {safe_path(f.filename): f for f in z.infolist() if not f.is_dir()}
         files, copies, pins = {}, {}, {}
+        version_id = None
         key = "modrinth.index.json"
         if key in names:
             if names[key].file_size > 16 * 1024**2:
@@ -280,6 +282,7 @@ def inspect_pack(path, current):
                     raise ValueError("不支持的下载位置 " + f["path"])
                 files[rel] = file_spec(f, pack=True)
             name = idx["name"]
+            version_id = idx.get("versionId")
             prefixes = ["overrides/", "client-overrides/"]
             target = None
         elif "manifest.json" in names:
@@ -309,7 +312,74 @@ def inspect_pack(path, current):
         if target and kind == "原版" and any(k.lower().startswith("mods/") for k in copies):
             raise ValueError("请先选择对应的模组加载器再导入 ZIP")
         return dict(path=path, name=str(name)[:80], base=base, kind=kind, loader=version,
-                    target=target, files=files, pins=pins, copies=copies, stamp=path.stat().st_mtime_ns)
+                    target=target, files=files, pins=pins, copies=copies, version_id=version_id,
+                    stamp=path.stat().st_mtime_ns)
+
+
+PACK_ORIGIN = "https://raw.githubusercontent.com/itchenyyy/SpruceLauncher/main/packs/"
+
+
+def _pack_bytes(filename, limit):
+    with requests.get(PACK_ORIGIN + filename, timeout=(5, 10), stream=True,
+                      allow_redirects=False) as response:
+        if response.status_code != 200:
+            raise ValueError("无法读取 GitHub 整合包目录")
+        body = bytearray()
+        for chunk in response.iter_content(65536):
+            body.extend(chunk)
+            if len(body) > limit:
+                raise ValueError("在线整合包超出大小限制")
+        return body
+
+
+def sync_featured(cache, bundled):
+    index = json.loads(_pack_bytes("shanju.json", 4096))
+    version, digest = index["version"], index["sha256"]
+    if (not re.fullmatch(r"\d{1,6}(?:\.\d{1,6}){2}", version)
+            or not re.fullmatch("[0-9a-f]{64}", digest)):
+        raise ValueError("整合包目录格式错误")
+    filename = f"shanju-{version}.mrpack"
+    for folder in (bundled, cache):
+        local = folder / filename
+        if local.is_file() and hashlib.sha256(local.read_bytes()).hexdigest() == digest:
+            return digest
+    raw = _pack_bytes(filename, 32 * 1024**2)
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("山居下载校验失败，已保留本地版本")
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        candidate = Path(tmp) / "preview.tmp"
+        candidate.write_bytes(raw)
+        plan = inspect_pack(candidate, None)
+        if plan["version_id"] != version or not plan["name"].startswith("山居"):
+            raise ValueError("整合包与目录不匹配")
+    atomic(cache / filename, raw)
+    return digest
+
+
+def featured_packs(roots):
+    """Read local release metadata, never loading or executing bundled mods."""
+    entries = {}
+    skipped = 0
+    for root in roots:
+        for pattern in ("*.mrpack", "*/*.mrpack"):
+            for path in root.glob(pattern):
+                try:
+                    if not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
+                        continue
+                    plan = inspect_pack(path, None)
+                    version = plan["version_id"]
+                    if not isinstance(version, str) or not re.fullmatch(r"\d{1,6}(?:\.\d{1,6}){2}", version):
+                        raise ValueError("整合包版本号无效")
+                    with path.open("rb") as stream:
+                        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                    entries.setdefault(digest, dict(key=digest, path=path, version=version,
+                        name=plan["name"], base=plan["base"], kind=plan["kind"],
+                        loader=plan["loader"], downloads=len(plan["files"])))
+                except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, zipfile.BadZipFile):
+                    skipped += 1
+    rows = sorted(entries.values(), key=lambda r: tuple(map(int, r["version"].split("."))), reverse=True)
+    return rows, skipped
 
 
 def import_pack(job, plan, source):
@@ -321,7 +391,7 @@ def import_pack(job, plan, source):
     name = "pack-" + uuid.uuid4().hex[:12]
     with tempfile.TemporaryDirectory(dir=versions, ignore_cleanup_errors=True) as tmp:
         temp = Path(tmp)
-        Installer(temp, job.report, job.stop).batch("下载整合包文件", plan["files"])
+        Installer(temp, job.report, job.stop, job.transfers).batch("下载整合包文件", plan["files"])
         with zipfile.ZipFile(plan["path"]) as z:
             for n, (rel, member) in enumerate(plan["copies"].items()):
                 job.check()
@@ -333,6 +403,9 @@ def import_pack(job, plan, source):
                         job.check()
                         out.write(chunk)
         job.check()
-        save(temp / "spruce-pack.json", dict(source=source, title=plan["name"]))
+        marker = dict(source=source, title=plan["name"])
+        if plan.get("featured"):
+            marker["featured"] = plan["featured"]
+        save(temp / "spruce-pack.json", marker)
         temp.rename(versions / name)
     return name

@@ -35,12 +35,18 @@
   <section id="page" hidden></section>
 </main>
 <footer><span id="env"></span><span id="appVersion"></span></footer>
-<div id="progress" hidden>
+<section id="progress" hidden aria-label="任务进度">
   <div class="line"><strong id="progress-label" role="status"></strong><span id="progress-count"></span>
+    <button type="button" class="soft" data-act="transferDetails" aria-controls="transfer-details" aria-expanded="false" hidden>详情</button>
     <button type="button" class="soft" data-act="cancel">取消</button>
   </div>
   <progress aria-labelledby="progress-label"></progress>
-</div>
+  <div class="line" id="network-summary" hidden><span id="transfer-current"></span><strong id="transfer-speed"></strong></div>
+  <div id="transfer-details" hidden>
+    <div class="line"><h2>下载详情</h2><span id="transfer-total"></span></div>
+    <div class="transfer-list list" tabindex="0" aria-label="下载文件列表"></div>
+  </div>
+</section>
 <div id="toast" role="status" aria-atomic="true" hidden></div>
 <dialog aria-labelledby="dialog-title"></dialog>
 </body>

@@ -1,4 +1,39 @@
 const packButton=()=>btn('packPreview','导入整合包','library','soft')
+let syncPacks
+async function featuredPacks(synced=''){
+ page.innerHTML=toolbar('整合包','<small id="pack-status">正在检查新版…</small>'+btn('packs','刷新','refresh','soft')+packButton())+
+  '<div class="list" id="featured" aria-live="polite">正在读取整合包…</div>'
+ const list=$('#featured')
+ try{
+  const {rows,skipped}=await api('featuredPacks')
+  if(!list.isConnected)return
+  const installed=p=>state.local.find(v=>v.source&&(v.featured?v.featured===p.key:
+   v.title===p.name&&v.base===p.base&&v.kind.toLowerCase()===p.kind&&v.loader===p.loader))
+  const render=(p,first)=>{
+   const instance=installed(p)
+   const info=`Minecraft ${p.base} · ${humanKind(p.kind)} ${p.loader||''} · ${p.downloads} 个下载项`
+   const action=instance?btn('select',instance===selected()?'返回首页':'切换到此版本','check','soft',instance.id):
+    btn('featuredPreview','安装','down',first?'primary':'soft',p.key)
+   return `<div class="row ${first?'featured-cover':''}">${first?'':cube}
+    <div class="stack">${first?'<small>最新版本</small>':''}<strong>${esc(p.name)}</strong>
+    <small>${esc(info)}</small></div>${instance?'<span class="tag">已安装</span>':''}${action}</div>`
+  }
+  list.innerHTML=rows.length?render(rows[0],true)+(rows.length>1?'<h2>其他版本</h2>'+rows.slice(1).map(p=>render(p,false)).join(''):''):
+   empty('packs','还没有内置整合包，可以从本地导入。',packButton())
+  if(rows[0]?.name==='山居-0.8.2-光影版')list.querySelector('.featured-cover').insertAdjacentHTML('afterend',
+   '<section class="pack-notes"><h2>游玩建议</h2><p>使用 Java 25，建议在设置里选择自动匹配。配备 16 GB 内存的电脑可先分配 6 GB。</p><p>按 K 切换光影，按 N 打开地图。远景功能需要支持 OpenGL 4.6 的独立显卡。</p><p>建议新建世界。要沿用旧地图，请备份存档后在副本上升级。</p></section>')
+  if(skipped)notify(`有 ${skipped} 个整合包无法识别，请检查清单`,true)
+  const status=$('#pack-status')
+  if(synced){status.textContent='已同步';return}
+  try{
+   syncPacks??=api('syncFeatured').finally(()=>syncPacks=null)
+   const key=await syncPacks
+   if(!list.isConnected)return
+   if(!rows.some(p=>p.key===key)&&!busy)return featuredPacks(key)
+   status.textContent=rows.some(p=>p.key===key)?'已同步':'新版可用，请刷新'
+  }catch{status.textContent='同步失败，显示本地版本'}
+ }catch(e){if(list.isConnected)list.innerHTML=empty('packs',e.message,btn('packs','重试','refresh','soft'))}
+}
 const humanKind=k=>({original:'原版',fabric:'Fabric',forge:'Forge',neoforge:'NeoForge'}[k]||k)
 function modInstallPreview(result,key){
  const statusLabels={download:'将下载',installed:'已安装',disabled:'已禁用',conflict:'同名文件冲突'}
@@ -115,7 +150,7 @@ async function extras(act,key){
  case 'online':return online()
  
  
- case 'packPreview':case 'modPreview':return previewContent(act,key)
+ case 'featuredPreview':case 'packPreview':case 'modPreview':return previewContent(act,key)
  case 'addMods':panel='local';dialog.close();return run(act)
  case 'importPack':dialog.close();return run(act)
  case 'theme':if(tab!=='settings')await show('settings');return themes()

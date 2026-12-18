@@ -1,4 +1,5 @@
 const paths={
+ packs:'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
  home:'M3 10 12 3l9 7v10H15v-7H9v7H3Z',
  library:'m12 2 10 5-10 5L2 7z M2 12l10 5 10-5M2 17l10 5 10-5',
  down:'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',
