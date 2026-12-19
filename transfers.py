@@ -14,6 +14,7 @@ class Transfers:
         self.received = 0
         self.active = {}
         self.recent = deque(maxlen=8)
+        self.failed = deque(maxlen=16)
 
     @contextmanager
     def file(self, name, size=None):
@@ -26,11 +27,15 @@ class Transfers:
         except BaseException:
             with self.lock:
                 self.active.pop(id(item))
+                if reason := item.get("reason"):
+                    self.failed.appendleft(dict(name=name, received=item["received"], state="失败",
+                                                reason=reason))
             raise
         else:
             with self.lock:
                 self.active.pop(id(item))
-                self.recent.appendleft(dict(name=name, received=item["received"]))
+                self.recent.appendleft(dict(name=name, received=item["received"],
+                                            state="使用缓存" if item["state"] == "使用缓存" else "已完成"))
 
     def change(self, item, **fields):
         with self.lock:
@@ -71,4 +76,5 @@ class Transfers:
                 amount = sum(n for t, n in fields.pop("samples") if now - t < 2)
                 fields["speed"] = round(amount / max(.35, min(2, age)))
                 active.append(fields)
-            return dict(speed=speed, received=self.received, active=active, recent=list(self.recent))
+            return dict(speed=speed, received=self.received, active=active, recent=list(self.recent),
+                        failed=list(self.failed))

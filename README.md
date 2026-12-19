@@ -1,4 +1,4 @@
-# 云杉启动器 · Spruce Launcher 0.7.1
+# 云杉启动器 · Spruce Launcher 0.8.0
 
 面向 Windows x64 的非官方 Minecraft Java 版启动器。项目使用 Python、pywebview、Edge WebView2 和 minecraft-launcher-lib。启动器与 Mojang、Microsoft、PCL2 均无隶属关系。
 
@@ -6,7 +6,7 @@
 
 ![云杉启动器首页](preview.png)
 
-v0.7.1 移除了底部状态栏，统一了下拉菜单与选择框的宽度、圆角和边框。Java、内存、版本隔离和启动器版本信息仍可在「设置」中查看。
+v0.8.0 支持在 BMCLAPI 与官方源之间自动切换。游戏、模组和整合包的已校验文件可跨任务复用，支持 Range 的服务器可以从中断位置续传。下载详情会显示当前来源和失败原因。缓存位于启动器数据目录的 `download-cache`，退出启动器后可手动清理。
 
 ## 第一次使用
 

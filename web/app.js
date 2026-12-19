@@ -181,22 +181,25 @@ function toggleTransfers(open){
  button.textContent=open?'收起':'详情'
 }
 function drawTransfers(net){
- const {active,recent,received,speed}=net
+ const {active,recent,received,speed,failed=[]}=net
  const first=active[0]
  $('#transfer-speed').textContent=byteSize(speed)+'/s'
  $('#transfer-current').textContent=first?
   (active.length>1?active.length+' 个文件并行 · ':'')+first.name:
   recent.length?'最近完成 · '+recent[0].name:'等待下载'
  $('#transfer-total').textContent='本次已接收 '+byteSize(received)
- const row=(file,done=false)=>{
+ const row=(file,finished=false)=>{
   const amount=byteSize(file.received)+(file.size?' / '+byteSize(file.size):'')
   const pct=file.size?Math.min(100,Math.floor(100*file.received/file.size)):null
   return `<div class="transfer-row"><div class="line">
-   <strong title="${esc(file.name)}">${esc(file.name)}</strong><small>${done?'已完成':file.state==='下载中'?byteSize(file.speed)+'/s':esc(file.state)} · ${amount}${pct===null?'':' · '+pct+'%'}</small></div>
-   ${done?'':`<progress aria-label="${esc(file.name)}" max="100" ${pct===null?'':'value="'+pct+'"'}></progress>`}</div>`
+   <strong title="${esc(file.name)}">${esc(file.name)}</strong><small>${finished?esc(file.state||'已完成'):file.state==='下载中'?byteSize(file.speed)+'/s':esc(file.state)} · ${amount}${pct===null?'':' · '+pct+'%'}</small></div>
+   ${finished?'':`<progress aria-label="${esc(file.name)}" max="100" ${pct===null?'':'value="'+pct+'"'}></progress>`}
+   ${file.source?`<small class="transfer-source">${esc(file.source)}</small>`:''}
+   ${file.reason?`<p class="transfer-reason">${esc(file.reason)}</p>`:''}</div>`
  }
  const list=$('.transfer-list')
  const html=(active.length?active.map(f=>row(f)).join(''):'<p>当前没有正在传输的文件</p>')+
+  (failed.length?'<h3>下载失败</h3>'+failed.map(f=>row(f,true)).join(''):'')+
   (recent.length?'<h3>最近完成</h3>'+recent.map(f=>row(f,true)).join(''):'')
  if(list.transferHTML!==html){
   list.innerHTML=html
@@ -231,9 +234,10 @@ async function run(op,data){
   if(op==='importPack')notify('已导入 '+selected().title)
   if(op==='install'||op==='login')notify(op==='install'?'安装完成，已选中 '+state.cfg.selected:'登录成功')
  }catch(e){
-  if(op!=='importPack'||e.message.startsWith('已取消'))throw e
-  modal('整合包导入失败',`<div class="pack-error">${esc(e.message)}</div>
-   <div class="actions">${btn('dismiss','关闭','','soft')}${btn('importPack','重试','refresh','primary')}</div>`)
+  if(!['install','importPack','applyLauncherUpdate','addMods'].includes(op)||e.message.startsWith('已取消'))throw e
+  const titles={install:'游戏安装失败',importPack:'整合包导入失败',addMods:'模组安装失败',applyLauncherUpdate:'启动器更新失败'}
+  modal(titles[op],`<div class="pack-error">${esc(e.message)}</div>
+   <div class="actions">${btn('dismiss','关闭','','soft')}${op==='importPack'?btn('importPack','重试','refresh','primary'):''}</div>`)
  }finally{
   busy=false;document.body.classList.remove('busy');progress(null);await show()
  }

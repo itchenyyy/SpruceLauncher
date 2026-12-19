@@ -157,7 +157,8 @@ class Launcher:
         return name
 
     def _content(self, op, data):
-        job = Installer(self._root, self._report, self.stop, self.transfers)
+        job = Installer(self._root, self._report, self.stop, self.transfers,
+                        cache=self.home / "download-cache")
         selected = self.cfg["selected"]
         info = self.local.get(selected)
         if op == "featuredPacks":

@@ -184,12 +184,29 @@ main { min-width: 0; min-height: 0; display: flex; padding: 24px var(--gutter); 
 }
 @keyframes appear { from { opacity: .55; } }
 
-.hero { color: white; text-shadow: 0 3px 24px #020d0c99; }
-.hero h1 { font-size: clamp(60px,7.6vw,120px); letter-spacing: -.055em; font-weight: 750; line-height: 1.05; }
-.edition {
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("fonts/pixelify-sans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: swap;
+}
+.hero {
+  color: white;
+  font-family: "Pixelify Sans", "Segoe UI", sans-serif;
+  text-shadow: 0 3px 24px #020d0c99;
+}
+.hero h1 {
+  font-size: clamp(52px, 8.4vw, 120px);
+  font-weight: 700;
+  line-height: 1.05;
+  text-shadow: 0 .045em #12271e, 0 .08em .25em #020d0c99;
+}
+.hero .edition {
   display: flex; align-items: center; gap: 13px; margin: 12px 0 0 5px;
-  text-transform: uppercase; font: 650 clamp(13px,1.25vw,19px) "Segoe UI",sans-serif;
-  letter-spacing: .32em; color: white;
+  text-transform: uppercase;
+  font-size: clamp(15px, 1.5vw, 22px);
+  font-weight: 600;
+  letter-spacing: .18em;
 }
 .edition::before { content: ""; width: 34px; height: 3px; background: var(--mint); }
 .launch-bar {
@@ -446,6 +463,8 @@ dialog:has(.zoomImage) { width: min(88vw, 1050px); }
 .transfer-row { padding: 9px 0; }
 .transfer-row strong { font-weight: 500; }
 .transfer-row progress { height: 5px; }
+.transfer-source { display: block; margin-top: 4px; opacity: .8; }
+.transfer-reason { margin: 4px 0 0; color: #ffc2b9; overflow-wrap: anywhere; font-size: 12px; }
 progress { display: block; width: 100%; height: 8px; margin-top: 9px; accent-color: var(--mint); }
 #toast { top: 64px; max-width: 62vw; line-height: 1.5; overflow-wrap: anywhere; pointer-events: none; }
 #toast.bad { background: #542d31f5; border-color: #ffb0a779; }

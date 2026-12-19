@@ -1,5 +1,6 @@
 """Install Mojang clients, their assets, Java runtimes and Fabric profiles."""
 import hashlib
+import io
 import json
 import os
 import re
@@ -9,10 +10,12 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import monotonic
 
 import requests
 from urllib.parse import unquote, urlsplit
 from transfers import Transfers
+from downloads import DownloadError, cache_lock, error_reason, matches, mirror, receive
 from minecraft_launcher_lib._helper import get_library_path, parse_rule_list
 from minecraft_launcher_lib.natives import get_natives
 from minecraft_launcher_lib.runtime import _JVM_MANIFEST_URL
@@ -45,7 +48,10 @@ def atomic(path, data):
     with NamedTemporaryFile(dir=path.parent, delete=False) as f:
         temp = Path(f.name)
         try:
-            f.write(data)
+            if hasattr(data, "read"):
+                shutil.copyfileobj(data, f)
+            else:
+                f.write(data)
         except Exception:
             f.close()
             temp.unlink(missing_ok=True)
@@ -97,83 +103,149 @@ def find_java(root):
 
 
 class Installer:
-    def __init__(self, root, report, stop, transfers=None):
+    def __init__(self, root, report, stop, transfers=None, *, cache=None):
         self.root = root
         self.report = report
         self.stop = stop
         self.transfers = transfers or Transfers()
+        self.cache = cache if cache is not None else root / ".spruce-downloads"
+        self.mirror_retry_at = 0
 
     def check(self):
         if self.stop.is_set():
             raise Cancelled()
 
-    def fetch(self, url, sha1=None, *, label=None):
-        if not url.startswith("https://"):
-            raise ValueError("下载地址需要 HTTPS")
+    def fetch(self, url, sha1=None, *, label=None, parse=None):
         name = label or unquote(urlsplit(url).path.rsplit("/", 1)[-1]) or "版本信息"
         with self.transfers.file(name) as item:
-            return self._fetch(url, sha1, item)
+            if sha1:
+                data = self._cached([url], sha1, item, lambda stream: stream.read())
+                return parse(data) if parse else data
+            # Unhashed JSON can fall back to a documented mirror. Checksums
+            # themselves come from the original server.
+            return self._attempt([url], item, parse=parse)
 
-    def _fetch(self, url, sha1, item):
-        for retry in range(3):
-            self.check()
-            try:
-                with session().get(url, stream=True, timeout=(7, 22)) as resp:
-                    resp.raise_for_status()
-                    data = bytearray()
-                    length = resp.headers.get("Content-Length", "")
-                    size = int(length) if length.isdigit() and not resp.headers.get("Content-Encoding") else None
-                    self.transfers.change(item, size=size, received=0, state="下载中")
-                    for chunk in resp.iter_content(32 * 1024):
+    def _attempt(self, urls, item, partial=None, sha1=None, parse=None):
+        alternative = mirror(urls[0]) if partial is not None or parse else None
+        sources = list(dict.fromkeys([*urls, *([alternative] if alternative else [])]))
+        for url in sources:
+            if urlsplit(url).scheme != "https":
+                raise ValueError("下载地址需要 HTTPS")
+        failures = {}
+        unavailable = set()
+
+        def update(**fields):
+            self.transfers.change(item, **fields)
+
+        for attempt in range(3):
+            if partial is not None and alternative and monotonic() >= self.mirror_retry_at:
+                ordered = [alternative, *(url for url in sources if url != alternative)]
+            else:
+                ordered = sources
+            for url in ordered:
+                if url in unavailable:
+                    continue
+                self.check()
+                host = urlsplit(url).hostname
+                update(source=host, state="切换下载源" if failures else "正在连接")
+                try:
+                    if partial:
+                        partial.touch(exist_ok=True)
+                    with (partial.open("r+b") if partial else io.BytesIO()) as stream:
+                        stream.seek(0, 2)
+                        complete = receive(session(), url, stream, update, self.check, self.transfers, item)
+                        if not complete:
+                            raise ValueError("服务器只返回了部分剩余数据")
                         self.check()
-                        data.extend(chunk)
-                        self.transfers.add(item, len(chunk))
-                self.transfers.change(item, state="校验中")
-                if sha1 and hashlib.sha1(data).hexdigest() != sha1:
-                    raise ValueError("文件校验失败")
-                return data
-            except (ValueError, requests.RequestException) as e:
-                if retry == 2:
-                    raise RuntimeError(f"下载失败，请检查网络后重试 · {url} · {e}") from e
-                self.transfers.change(item, state=f"等待重试 {retry + 1}/2")
-                self.stop.wait(0.6 + retry)
+                        if partial:
+                            update(state="校验中")
+                            stream.seek(0)
+                            if hashlib.file_digest(stream, "sha1").hexdigest() != sha1:
+                                stream.seek(0)
+                                stream.truncate()
+                                raise ValueError("文件 SHA-1 校验失败，已重置进度")
+                            return
+                        data = stream.getvalue()
+                        return parse(data) if parse else data
+                except (ValueError, requests.RequestException) as error:
+                    code = error.response.status_code if isinstance(error, requests.HTTPError) and error.response is not None else None
+                    if code in (400, 401, 403, 404, 410):
+                        unavailable.add(url)
+                    if url == alternative and isinstance(error, (requests.ConnectionError, requests.Timeout, requests.HTTPError)):
+                        self.mirror_retry_at = monotonic() + 30
+                    reason = "服务器没有返回有效的 JSON" if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)) else error_reason(error)
+                    failures[url] = f"{host} · {reason}"
+                    update(reason=failures[url])
+            if len(unavailable) == len(sources) or attempt == 2:
+                break
+            update(state=f"等待重试 {attempt + 1}/2")
+            self.stop.wait(0.6 * 2**attempt)
+        self.check()
+        reason = "；".join(dict.fromkeys(failures.values()))
+        update(reason=reason)
+        raise DownloadError(reason)
+
+    def _cached(self, urls, sha1, item, consume):
+        if not re.fullmatch(r"[a-fA-F0-9]{40}", sha1):
+            raise ValueError("文件缺少有效的 SHA-1 校验值")
+        sha1 = sha1.lower()
+        folder = self.cache / sha1[:2]
+        folder.mkdir(parents=True, exist_ok=True)
+        blob = folder / sha1
+        part = blob.with_suffix(".part")
+        with cache_lock(folder, sha1, self.stop, self.check):
+            if matches(blob, sha1):
+                size = blob.stat().st_size
+                self.transfers.change(item, state="使用缓存", size=size, received=size)
+            else:
+                blob.unlink(missing_ok=True)
+                if not matches(part, sha1):
+                    self._attempt(urls, item, part, sha1)
+                part.replace(blob)
+            self.check()
+            with blob.open("rb") as source:
+                return consume(source)
 
     def load(self, url, sha1=None):
-        return json.loads(self.fetch(url, sha1))
+        return self.fetch(url, sha1, parse=json.loads)
 
     def download(self, relative, spec):
         self.check()
         dest = checked(self.root, relative)
         sha = spec.get("sha1")
-        if dest.is_file() and sha:
-            with dest.open("rb") as f:
-                if hashlib.file_digest(f, "sha1").hexdigest() == sha:
-                    return
+        if sha and matches(dest, sha.lower()):
+            return
         urls = [spec["url"], *spec.get("mirrors", [])]
-        for index, url in enumerate(urls):
-            try:
-                data = self.fetch(url, sha, label=spec.get("display") or Path(relative).name)
-            except RuntimeError:
-                if index == len(urls) - 1:
-                    raise
+        name = spec.get("display") or Path(relative).name
+        with self.transfers.file(name) as item:
+            if sha:
+                self._cached(urls, sha, item, lambda stream: atomic(dest, stream))
             else:
-                atomic(dest, data)
-                return
+                atomic(dest, self._attempt(urls, item))
 
     def batch(self, title, files):
         self.report(title, 0, len(files))
         for folder in {Path(name).parent for name in files}:
             checked(self.root, folder).mkdir(exist_ok=True, parents=True)
-        with ThreadPoolExecutor(max_workers=12) as pool:
-            jobs = [pool.submit(self.download, name, spec) for name, spec in files.items()]
+        failures = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            jobs = {pool.submit(self.download, name, spec): (name, spec) for name, spec in files.items()}
             try:
                 for n, job in enumerate(as_completed(jobs), 1):
-                    job.result()
+                    self.check()
+                    try:
+                        job.result()
+                    except (DownloadError, OSError) as error:
+                        name, spec = jobs[job]
+                        failures.append(f"{spec.get('display') or name} — {error_reason(error)}")
                     self.report(title, n, len(jobs))
             finally:
                 for job in jobs:
                     job.cancel()
         self.check()
+        if failures:
+            raise DownloadError(f"{len(failures)} 个文件下载失败。重试时将复用已缓存的文件。\n" +
+                                "\n".join(failures))
 
     def runtime(self, meta):
         component = meta["component"]

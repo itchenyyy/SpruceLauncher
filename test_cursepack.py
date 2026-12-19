@@ -50,15 +50,19 @@ class CursePackTests(unittest.TestCase):
     def test_pinned_install(self):
         self.preview()
         save(self.app._root / "versions/base/base.json", dict(id="base", mainClass="main"))
-        with patch("curseforge.get_key", return_value="test-only"), patch("curseforge.session") as http,                 patch.object(Installer, "fetch", return_value=b"file") as fetch:
+        with patch("curseforge.get_key", return_value="test-only"), patch("curseforge.session") as http,                 patch("installer.session") as download:
             http.return_value.request.side_effect = [
                 Mock(status_code=200, **{"json.return_value": {"data": [item]}})
                 for item in (self.project, self.file)]
+            response = download.return_value.get.return_value.__enter__.return_value
+            response.status_code = 200
+            response.headers = {"Content-Length": "4"}
+            response.iter_content.return_value = [b"file"]
             result = self.app.call("importPack")["value"]
             calls = http.return_value.request.call_args_list
             self.assertEqual([c.kwargs["json"] for c in calls], [{"modIds": [11]}, {"fileIds": [22]}])
             self.assertTrue(all(c.args[0] == "POST" and not c.kwargs["allow_redirects"] for c in calls))
-            fetch.assert_called_once_with(self.file["downloadUrl"], self.file["hashes"][0]["value"], label="demo.jar")
+            self.assertEqual(download.return_value.get.call_args.args, (self.file["downloadUrl"],))
         self.assertEqual(self.app._install.call_args.args[1:], ("1.20.1", "forge", "47.4.6"))
         folder = self.app._dir(result["cfg"]["selected"])
         self.assertEqual((folder / "mods/demo.jar").read_bytes(), b"file")

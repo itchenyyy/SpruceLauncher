@@ -3,9 +3,11 @@ import json
 import tempfile
 import threading
 import unittest
+
+import requests
 import zipfile
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import content
 import loaders
@@ -132,9 +134,14 @@ class ExtensionTests(unittest.TestCase):
                 "https://edge.forgecdn.net/files/1/2/test.jar"]
         sha = hashlib.sha1(b"test").hexdigest()
         spec = content.file_spec(dict(downloads=urls, hashes=dict(sha1=sha)), pack=True)
-        self.job.fetch = Mock(side_effect=[RuntimeError("unavailable"), b"test"])
-        self.job.download("test.jar", spec)
-        self.assertEqual([c.args for c in self.job.fetch.call_args_list], [(url, sha) for url in urls])
+        with patch("installer.session") as http:
+            get = http.return_value.get
+            response = get.return_value.__enter__.return_value
+            response.status_code = 200
+            response.headers = {"Content-Length": "4"}
+            response.iter_content.side_effect = [requests.ConnectionError(), [b"test"]]
+            self.job.download("test.jar", spec)
+            self.assertEqual([c.args for c in get.call_args_list], [(url,) for url in urls])
         self.assertEqual((self.job.root / "test.jar").read_bytes(), b"test")
         for url in ["http://edge.forgecdn.net/x", "https://edge.forgecdn.net.example.org/x"]:
             with self.assertRaises(ValueError):

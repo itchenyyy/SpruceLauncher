@@ -160,7 +160,7 @@ def add_mods(job, folder, files, replacing=None):
         if status == "download":
             new[name] = spec
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        Installer(Path(tmp), job.report, job.stop, job.transfers).batch("下载模组与依赖", new)
+        Installer(Path(tmp), job.report, job.stop, job.transfers, cache=job.cache).batch("下载模组与依赖", new)
         ids = {}
         for path in list(folder.glob("*.jar")) + [Path(tmp) / n for n in new]:
             job.check()
@@ -391,7 +391,7 @@ def import_pack(job, plan, source):
     name = "pack-" + uuid.uuid4().hex[:12]
     with tempfile.TemporaryDirectory(dir=versions, ignore_cleanup_errors=True) as tmp:
         temp = Path(tmp)
-        Installer(temp, job.report, job.stop, job.transfers).batch("下载整合包文件", plan["files"])
+        Installer(temp, job.report, job.stop, job.transfers, cache=job.cache).batch("下载整合包文件", plan["files"])
         with zipfile.ZipFile(plan["path"]) as z:
             for n, (rel, member) in enumerate(plan["copies"].items()):
                 job.check()

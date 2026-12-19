@@ -52,13 +52,17 @@ class LauncherTests(unittest.TestCase):
 
     def test_cache_and_repair(self):
         spec = {"url": "https://example.invalid", "sha1": hashlib.sha1(b"abc").hexdigest()}
-        with patch.object(self.job, "fetch", return_value=b"abc") as fetch:
+        with patch("installer.session") as http:
+            get = http.return_value.get
+            response = get.return_value.__enter__.return_value
+            response.status_code = 200
+            response.headers = {"Content-Length": "3"}
+            response.iter_content.return_value = [b"abc"]
             self.job.download("data/a", spec)
             self.job.download("data/a", spec)
-            self.assertEqual(fetch.call_count, 1)
             (self.root / "data/a").write_bytes(b"corrupt")
             self.job.download("data/a", spec)
-            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(get.call_count, 1)
             self.assertEqual((self.root / "data/a").read_bytes(), b"abc")
 
     def test_cancel(self):

@@ -16,6 +16,7 @@ import winreg
 import requests
 
 from installer import Cancelled
+from downloads import error_reason
 from transfers import Transfers
 
 VERSION = Path(__file__).with_name("version.txt").read_text(encoding="utf-8-sig").strip()
@@ -151,10 +152,12 @@ def _download(update, dest, report, stop, transfers, item):
                     if total != end + 1:
                         raise requests.ConnectionError("Incomplete release asset")
                 retries = 0
-            except requests.RequestException:
+            except requests.RequestException as error:
+                reason = "GitHub · " + error_reason(error)
+                transfers.change(item, reason=reason)
                 retries += 1
                 if retries == 4:
-                    raise ValueError("GitHub 下载中断，请检查网络后重试") from None
+                    raise ValueError(reason) from None
                 download_url = update["url"]
                 transfers.change(item, state=f"等待续传 {retries}/3")
                 if stop.wait(retries):
